@@ -121,7 +121,7 @@ function renderUpcoming() {
         <td style="min-width:200px">${bar1x2(p.p, [u.home, u.away])}</td>
         <td class="r">${oddsCell(p)}</td>
         <td class="r">${fx(p.lambda.home)} – ${fx(p.lambda.away)}</td>
-        <td class="r score" data-tip="En olası skor: ${pct(p.top[0].p, 1)}">${p.top[0].score}</td>
+        <td class="r score" data-tip="<b>Tahmini skor</b> ${p.predicted.score} (${pct(p.predicted.p, 1)})<br>Tek başına en olası skor: ${p.top[0].score} (${pct(p.top[0].p, 1)})">${p.predicted.score}</td>
         <td class="r">${surpriseCell(p.surprise)}</td>
         <td class="r">${pct(p.over25)}</td><td class="r">${pct(p.btts)}</td>
         <td class="r" data-tip="İlk yarı 1 · X · 2: ${pct(p.ht.home)} · ${pct(p.ht.draw)} · ${pct(p.ht.away)}">${pct(p.ht05)}</td>
@@ -134,12 +134,12 @@ function renderUpcoming() {
         <div class="row1"><span>${trDate(u.date)}${u.week ? ` · ${u.week}. hafta` : ''}</span><span>${u.referee ? esc(u.referee) : 'Hakem atanmadı'}</span></div>
         <div class="teams">${esc(u.home)} – ${esc(u.away)}${susB(absN(p))}</div>
         ${bar1x2(p.p, [u.home, u.away])}
-        <div class="row3"><span>Skor <b>${p.top[0].score}</b></span>${p.surprise ? `<span>Sürpriz <b class="surprise">${p.surprise.score}</b></span>` : ''}<span>Gol <b>${fx(p.lambda.home, 1)}–${fx(p.lambda.away, 1)}</b></span><span>2.5Ü <b>${pct(p.over25)}</b></span><span>KG <b>${pct(p.btts)}</b></span></div>
+        <div class="row3"><span>Skor <b>${p.predicted.score}</b></span>${p.surprise ? `<span>Sürpriz <b class="surprise">${p.surprise.score}</b></span>` : ''}<span>Gol <b>${fx(p.lambda.home, 1)}–${fx(p.lambda.away, 1)}</b></span><span>2.5Ü <b>${pct(p.over25)}</b></span><span>KG <b>${pct(p.btts)}</b></span></div>
         <div class="row3"><span>İY 0.5Ü <b>${pct(p.ht05)}</b></span>${p.odds?.ms ? `<span>İddaa <b>${oddsTxt(p.odds.ms)}</b></span>` : ''}</div>
       </div>`;
     });
     html += `<div class="card"><h2>Yaklaşan maç tahminleri</h2>
-      <div class="only-desk">${table(['Tarih', 'Maç', 'Model 1 / X / 2', { t: 'İddaa 1·X·2', r: 1 }, { t: 'Beklenen gol', r: 1 }, { t: 'Skor', r: 1 }, { t: 'Sürpriz skor', r: 1 }, { t: '2.5 Üst', r: 1 }, { t: 'KG Var', r: 1 }, { t: 'İY 0.5 Üst', r: 1 }, 'Hakem'], rows)}</div>
+      <div class="only-desk">${table(['Tarih', 'Maç', 'Model 1 / X / 2', { t: 'İddaa 1·X·2', r: 1 }, { t: 'Beklenen gol', r: 1 }, { t: 'Tahmini skor', r: 1 }, { t: 'Sürpriz skor', r: 1 }, { t: '2.5 Üst', r: 1 }, { t: 'KG Var', r: 1 }, { t: 'İY 0.5 Üst', r: 1 }, 'Hakem'], rows)}</div>
       <div class="only-mob">${cards.join('')}</div>
       ${legend1x2()}<p class="sub">Ayrıntılı analiz için maça dokunun. İddaa oranları Nesine bülteninden alınır (yalnızca bültende olan maçlar).</p></div>`;
   }
@@ -334,18 +334,19 @@ async function runPredict() {
           <div class="tile"><div class="l">3.5 Üst</div><div class="v">${pct(r.over35)}</div></div>
           <div class="tile"><div class="l">Karşılıklı gol</div><div class="v">${pct(r.btts)}</div></div>
           <div class="tile"><div class="l">Beklenen kart puanı</div><div class="v">${fx(r.expCards, 1)}</div></div>
-          <div class="tile"><div class="l">En olası skor</div><div class="v">${r.top[0].score}</div></div>
+          <div class="tile"><div class="l">Tahmini skor</div><div class="v">${r.predicted.score}</div><div class="l">en olası tek skor ${r.top[0].score} (${pct(r.top[0].p)})</div></div>
           ${r.surprise ? `<div class="tile surprise-tile"><div class="l">Sürpriz skor</div><div class="v">${r.surprise.score}</div><div class="l">${pct(r.surprise.p, 1)} · ${esc(r.surprise.reason)}</div></div>` : ''}
         </div>
         ${r.notes.length ? `<ul class="notes">${r.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
       </div>
       <div class="grid g2">
         <div class="card"><h2>Skor olasılıkları</h2>${heatmap(r.matrix, r.homeTeam, r.awayTeam)}
-          <h3 style="margin-top:16px">En olası skorlar</h3>
+          <h3 style="margin-top:16px">Tek tek en olası skorlar</h3>
+          <p class="sub">Tek bir skorun olasılığı en fazla %10–15'tir ve en olası tek skor neredeyse her zaman 1-1, 1-0 gibi düşük skordur: gollü maç ihtimali çok sayıda farklı skora bölünür. "Tahmini skor" bu yüzden en olası sonuç (1/X/2) ve beklenen gol sayısıyla uyumlu skor olarak seçilir.</p>
           ${table(['Skor', { t: 'Olasılık', r: 1 }], r.top.map((s) => `<tr><td class="score">${s.score}</td><td>${hbar(s.p, r.top[0].p, pct(s.p, 1))}</td></tr>`))}
           ${r.surprise ? `<h3 style="margin-top:16px">Sürpriz skorlar</h3>
           ${table(['Skor', 'Neden', { t: 'Olasılık', r: 1 }, { t: 'Adil oran', r: 1 }], [r.surprise, ...r.surprise.alts].map((s, i) => `<tr><td class="score${i ? '' : ' surprise'}">${s.score}</td><td>${esc(s.reason)}</td><td class="r">${pct(s.p, 1)}</td><td class="r">${fx(1 / s.p)}</td></tr>`))}
-          <p class="sub">Sürpriz skor: en olası 3 skorun dışında kalan, en az 3 gollü (ve en olası skordan daha gollü) skorlar arasında en olası olanı. Olasılığı %2'nin altındaki skorlar dikkate alınmaz. Tutma şansı düşüktür; adil oran bunu gösterir.</p>` : ''}
+          <p class="sub">Sürpriz skor: en olası 3 skorun ve tahmini skorun dışında kalan, en az 3 gollü (ve tahmini skordan daha gollü) skorlar arasında en olası olanı. Olasılığı %2'nin altındaki skorlar dikkate alınmaz. Tutma şansı düşüktür; adil oran bunu gösterir.</p>` : ''}
         </div>
         <div>
           <div class="card"><h2>Takım karşılaştırması</h2>${compareTable(r)}</div>

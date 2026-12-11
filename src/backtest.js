@@ -56,7 +56,7 @@ export function backtest(matches, { season, skipRounds = 5, log = () => {} } = {
         if (!ctx.model.has(m.home) || !ctx.model.has(m.away)) continue;
         const r = predictMatch(ctx, m.home, m.away, { referee: m.referee, useReferee: v.ref, autoSuspensions: v.susp, autoMissing: !!v.missing });
         const sp = r.matrix[Math.min(m.hg, 10)]?.[Math.min(m.ag, 10)];
-        out[name].push({ home: r.home, draw: r.draw, away: r.away, hg: m.hg, ag: m.ag, topScore: r.top[0].score, scoreP: sp });
+        out[name].push({ home: r.home, draw: r.draw, away: r.away, hg: m.hg, ag: m.ag, topScore: r.predicted.score, scoreP: sp });
         if (v.missing) { const ht = halfTimeScore(m); if (ht) htModel.push({ ...r.timing.ht, hg: ht.hg, ag: ht.ag, topScore: null, scoreP: null }); }
       }
     }

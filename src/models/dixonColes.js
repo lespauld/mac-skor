@@ -100,7 +100,8 @@ export function fitDixonColes(matches, {
     rates(h, a) {
       const i = idx.get(h), j = idx.get(a);
       if (i === undefined || j === undefined) throw new Error(`Modelde olmayan takım: ${i === undefined ? h : a}`);
-      return { home: Math.exp(mu + home + att[i] + def[j]), away: Math.exp(mu + att[j] + def[i]) };
+      // model.mu kullanılır: lig seviyesi düzeltmesi (predict.js) μ'yi sonradan değiştirebilir.
+      return { home: Math.exp(model.mu + home + att[i] + def[j]), away: Math.exp(model.mu + att[j] + def[i]) };
     },
   };
   return model;

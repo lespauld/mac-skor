@@ -41,7 +41,7 @@ function printPrediction(r, { date, compact = false } = {}) {
   const head = `${date ? trTime(date) + '  ' : ''}${r.homeTeam} - ${r.awayTeam}`;
   if (compact) {
     return [head.padEnd(48), pct(r.home, 0).padStart(5), pct(r.draw, 0).padStart(5), pct(r.away, 0).padStart(5),
-      `${fx(r.lambdaHome)}-${fx(r.lambdaAway)}`.padStart(11), r.top[0].score.padStart(5), pct(r.over25, 0).padStart(6), pct(r.btts, 0).padStart(5),
+      `${fx(r.lambdaHome)}-${fx(r.lambdaAway)}`.padStart(11), r.predicted.score.padStart(5), pct(r.over25, 0).padStart(6), pct(r.btts, 0).padStart(5),
       (r.referee?.name ?? '-').slice(0, 22).padStart(23)].join(' ');
   }
   const L = [];
@@ -50,7 +50,8 @@ function printPrediction(r, { date, compact = false } = {}) {
   L.push(`1 / X / 2:          ${pct(r.home)} / ${pct(r.draw)} / ${pct(r.away)}`);
   L.push(`Adil oran:          ${fx(1 / r.home)} / ${fx(1 / r.draw)} / ${fx(1 / r.away)}`);
   L.push(`2.5 Üst: ${pct(r.over25)}   1.5 Üst: ${pct(r.over15)}   3.5 Üst: ${pct(r.over35)}   KG Var: ${pct(r.btts)}`);
-  L.push(`En olası skorlar:   ${r.top.map((s) => `${s.score} (${pct(s.p)})`).join('  ')}`);
+  L.push(`Tahmini skor:       ${r.predicted.score} (${pct(r.predicted.p)})  — en olası sonuç ve beklenen gol sayısıyla uyumlu skor`);
+  L.push(`Tek tek en olası:   ${r.top.map((s) => `${s.score} (${pct(s.p)})`).join('  ')}`);
   if (r.surprise) L.push(`Sürpriz skor:       ${r.surprise.score} (${pct(r.surprise.p)}, ${r.surprise.reason})   diğer: ${r.surprise.alts.map((s) => `${s.score} (${pct(s.p)})`).join('  ')}`);
   const T = r.timing;
   L.push(`İlk yarı 1/X/2:     ${pct(T.ht.home)} / ${pct(T.ht.draw)} / ${pct(T.ht.away)}   İY 0.5Ü ${pct(T.ht05)}  İY 1.5Ü ${pct(T.ht15)}  2. yarı gol ${pct(T.sh05)}`);

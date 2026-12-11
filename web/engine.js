@@ -45,6 +45,7 @@ function slimPred(r, full = false) {
     lambda: { home: r.lambdaHome, away: r.lambdaAway }, base: r.base,
     over15: r.over15, over25: r.over25, over35: r.over35, btts: r.btts,
     top: r.top.map((s) => ({ score: s.score, p: s.p })),
+    predicted: { score: r.predicted.score, p: r.predicted.p },
     surprise: r.surprise ? { score: r.surprise.score, p: r.surprise.p, reason: r.surprise.reason, alts: r.surprise.alts.map((a) => ({ score: a.score, p: a.p, reason: a.reason })) } : null,
     referee: slimRef(r.referee), expCards: r.expCards, notes: r.notes,
     absences: { home: r.absences.home.map(slimPlayer), away: r.absences.away.map(slimPlayer) },
@@ -122,7 +123,7 @@ export const MARKETS = {
   iy: { label: 'İlk yarı sonucu' },
   iyau: { label: 'İlk yarı 0.5/1.5 Alt/Üst' },
   iyms: { label: 'İY/MS' },
-  skor: { label: 'Doğru skor' },
+  skor: { label: 'Doğru skor (en olası tek skor)' },
 };
 
 // İddaa oranı olan seçimlerde olasılık = model ile piyasanın birleşimi (useMarket açıkken).

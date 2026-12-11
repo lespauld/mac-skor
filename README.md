@@ -86,6 +86,12 @@ Kullanılmayan kaynaklar:
 6. **İddaa piyasası**: Nesine oranlarından bahis payı orantılı olarak arındırılır; arayüz model ile piyasayı
    yan yana gösterir ve kupon için %50 model + %50 piyasa birleşik olasılığı kullanır (kapatılabilir).
 
+7. **Lig gol seviyesi**: Bu sezonun gerçek gol ortalaması modelin beklediğinden farklıysa (ör. Serie A 2.43 → 3.09),
+   oran 40 maçlık ön bilgiyle küçültülerek genel gol seviyesine eklenir.
+8. **Tahmini skor**: Tek tek en olası skor Poisson'da neredeyse hep 1-1 / 1-0'dır (gollü maç olasılığı çok sayıda
+   skora bölünür). Ana tahmin bu yüzden en olası sonuç (1/X/2) ve beklenen gole en yakın toplamla uyumlu en olası
+   skordur. **Sürpriz skor** ise bundan daha gollü, olasılığı ≥%2 olan en olası skordur.
+
 Çıktılar: beklenen goller, 1/X/2 olasılıkları ve adil oranlar, en olası skorlar,
 1.5/2.5/3.5 üst, karşılıklı gol (KG), ilk yarı ve İY/MS, dakika aralıkları, beklenen kart, iddaa karşılaştırması.
 

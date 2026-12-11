@@ -9,12 +9,40 @@ import { leagueTiming, teamTiming, timingMarkets } from './stats/timing.js';
 import { impliedProbs, blend, MARKET_WEIGHT } from './stats/market.js';
 import { normalize, played } from './util.js';
 
-export const DEFAULTS = { xgWeight: 0.3, xi: 0.0019 };
+// levelK: bu sezonun gol seviyesine uyum (40 maçlık ön bilgi). Geriye dönük testte İtalya ve
+// Almanya'da (bu sezon gol ortalaması belirgin artan ligler) skor log-loss'u iyileştirdi.
+export const DEFAULTS = { xgWeight: 0.3, xi: 0.0019, levelK: 40 };
+
+/**
+ * Tahmini skor. Tek tek skorlar içinde en olası olanı (mod) Poisson'da neredeyse her zaman
+ * 1-0 / 1-1 / 0-0 gibi düşük skordur: 3 gol beklenen maçta bile tek başına en olası skor 1-1'dir,
+ * çünkü olasılık çok sayıda gollü skora bölünür. Bu yüzden ana tahmin şöyle seçilir:
+ *   1) en olası sonuç (1 / X / 2),
+ *   2) toplam gol = beklenen gole en yakın iki tam sayıdan biri (beraberlikte en yakın çift sayı),
+ *   3) bu ikisine uyan skorlar içinde en olası olanı.
+ * Geriye dönük testte (6 lig) tam skor isabeti moda yakın (%11 / %12), 1X2 ile her zaman
+ * tutarlı ve gol sayısı gerçek maçlara benzer dağılımda.
+ */
+export function typicalScore(res) {
+  const lh = res.lambdaHome, la = res.lambdaAway, M = res.matrix;
+  const fav = res.home >= res.draw && res.home >= res.away ? 0 : res.away >= res.draw ? 2 : 1;
+  const L = lh + la;
+  // Beklenen gole en yakın iki toplam (ör. 2.4 → 2 ve 3); beraberlikte en yakın çift sayı.
+  const totals = fav === 1 ? [2 * Math.round(L / 2)] : [Math.max(1, Math.floor(L)), Math.max(1, Math.ceil(L))];
+  let best = null;
+  for (const T of new Set(totals)) for (let a = 0; a <= T; a++) {
+    const b = T - a, o = a > b ? 0 : a === b ? 1 : 2;
+    if (o !== fav) continue;
+    const p = M[a]?.[b] ?? 0;
+    if (!best || p > best.p) best = { score: `${a}-${b}`, hg: a, ag: b, p };
+  }
+  return best ?? { ...res.top[0], hg: res.top[0].x, ag: res.top[0].y };
+}
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
 /**
- * Sürpriz skor: en olası 3 skorun dışında kalan, bol gollü (en az 3 gol ve en olası skordan
- * en az 1 gol fazla) skorlar arasında en olası olanı. Favorinin kaybettiği skorlar ayrıca belirtilir.
+ * Sürpriz skor: en olası 3 skorun ve tahmini skorun dışında kalan, bol gollü (en az 3 gol ve
+ * tahmini skordan en az 1 gol fazla) skorlar arasında en olası olanı. Favorinin kaybettiği skorlar ayrıca belirtilir.
  * Olasılığı %2'nin altındaki skorlar ("imkânsıza yakın") aday değildir.
  * @returns {{score, hg, ag, p, reason, alts: object[]} | null}
  */
@@ -23,9 +51,9 @@ export function surpriseScore(res) {
   const M = res.matrix;
   const fav = res.home >= res.draw && res.home >= res.away ? 'home' : res.away >= res.draw ? 'away' : 'draw';
   const outcome = (h, a) => (h > a ? 'home' : h === a ? 'draw' : 'away');
-  const top3 = new Set(res.top.slice(0, 3).map((s) => s.score));
-  const [t0h, t0a] = res.top[0].score.split('-').map(Number);
-  const minGoals = Math.max(3, t0h + t0a + 1);
+  const top3 = new Set([...res.top.slice(0, 3).map((s) => s.score), typicalScore(res).score]);
+  const pr = typicalScore(res);
+  const minGoals = Math.max(3, pr.hg + pr.ag + 1); // tahmini skordan daha gollü
   const cands = [];
   for (let h = 0; h < M.length; h++) for (let a = 0; a < M[h].length; a++) {
     const p = M[h][a], score = `${h}-${a}`;
@@ -38,8 +66,28 @@ export function surpriseScore(res) {
   return cands.length ? { ...cands[0], alts: cands.slice(1, 4) } : null;
 }
 
+/**
+ * Lig gol seviyesi düzeltmesi. Zaman ağırlıklı model önceki sezonları da kullandığı için,
+ * ligin bu sezonki gol seviyesi değiştiğinde (ör. Süper Lig 2.65 → 3.05) geç tepki verir.
+ * Bu sezonun maçlarında gerçek gol / modelin beklediği gol oranı, K maçlık ön bilgiyle
+ * 1'e doğru küçültülerek μ'ye eklenir. Takımların göreli güçleri değişmez.
+ */
+function calibrateLevel(model, seasonMatches, K) {
+  let goals = 0, exp = 0, n = 0;
+  for (const m of seasonMatches) {
+    if (!model.has(m.home) || !model.has(m.away)) continue;
+    const r = model.rates(m.home, m.away);
+    goals += m.hg + m.ag; exp += r.home + r.away; n++;
+  }
+  if (!n) return;
+  const avg = exp / n;
+  const f = (goals + K * avg) / (exp + K * avg);
+  model.levelFactor = f;
+  model.mu += Math.log(f);
+}
+
 /** `asOf` anına kadar bilinen veriyle model + yardımcı istatistikleri kurar. */
-export function buildContext(matches, { asOf = new Date(), xgWeight = DEFAULTS.xgWeight, xi = DEFAULTS.xi, league } = {}) {
+export function buildContext(matches, { asOf = new Date(), xgWeight = DEFAULTS.xgWeight, xi = DEFAULTS.xi, levelK = DEFAULTS.levelK, league } = {}) {
   const t = new Date(asOf).getTime();
   const hist = played(matches).filter((m) => new Date(m.date).getTime() < t);
   league ??= matches.find((m) => m.league)?.league;
@@ -48,6 +96,7 @@ export function buildContext(matches, { asOf = new Date(), xgWeight = DEFAULTS.x
   const model = fitDixonColes(hist, { refDate: asOf, xgWeight, xi });
   const season = Math.max(...hist.map((m) => m.season ?? 0));
   const seasonMatches = hist.filter((m) => m.season === season);
+  if (levelK > 0) calibrateLevel(model, seasonMatches, levelK);
   const avg = leagueAverages(seasonMatches);
   const refs = refereeProfiles(hist.filter((m) => m.referee), avg);
   const players = playerTable(hist, league);
@@ -154,6 +203,7 @@ export function predictMatch(ctx, home, away, { referee, absentHome = [], absent
     referee: ref ?? (referee ? { name: referee, n: 0 } : null),
     absences: { home: absH, away: absA }, expCards, notes,
     profiles: { home: ph, away: pa },
+    predicted: typicalScore(res),
     surprise: surpriseScore(res),
     timing, timingTeams: { home: ctx.timing(home), away: ctx.timing(away) },
     odds: odds ?? null, market, combined,

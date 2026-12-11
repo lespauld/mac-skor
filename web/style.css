@@ -116,6 +116,10 @@ tr.click:hover td { background: var(--surface-2); }
 .bar1x2 .a { background: var(--away); }
 .bar1x2.big { height: 34px; font-size: 13px; }
 .bar1x2.big > div { font-size: 13px; }
+/* 1 / X / 2 etiketi yüzdeden ayrı bir kutucukta: "1 33%" "133%" gibi okunmasın */
+.bar1x2 .k { display: inline-block; min-width: 1.35em; padding: 0 3px; margin-right: 4px; border-radius: 3px; background: rgba(0, 0, 0, 0.28); font-size: 0.85em; line-height: 1.45; text-align: center; }
+.bar1x2 .d .k { background: rgba(255, 255, 255, 0.55); }
+:root[data-theme="dark"] .bar1x2 .d .k { background: rgba(0, 0, 0, 0.3); }
 .legend { display: flex; gap: 14px; font-size: 12px; color: var(--text-secondary); margin: 6px 0 0; flex-wrap: wrap; }
 .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
 

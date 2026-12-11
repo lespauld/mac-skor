@@ -51,7 +51,7 @@ addEventListener('scroll', () => { if (touchMode) tip.hidden = true; }, { passiv
 
 // ---------- Bileşenler ----------
 function bar1x2(p, names, big = false) {
-  const seg = (cls, v, lbl, name) => `<div class="${cls}" style="flex:${Math.max(v, 0.0001)}" data-tip="<b>${esc(name)}</b><br>${pct(v, 1)}">${v >= 0.12 ? `${lbl} ${pct(v)}` : ''}</div>`;
+  const seg = (cls, v, lbl, name) => `<div class="${cls}" style="flex:${Math.max(v, 0.0001)}" data-tip="<b>${esc(name)}</b><br>${pct(v, 1)}">${v >= 0.2 ? `<span class="k">${lbl}</span>${pct(v)}` : v >= 0.12 ? pct(v) : ''}</div>`;
   return `<div class="bar1x2${big ? ' big' : ''}" role="img" aria-label="1 ${pct(p.home)}, X ${pct(p.draw)}, 2 ${pct(p.away)}">${seg('h', p.home, '1', names[0] + ' kazanır')}${seg('d', p.draw, 'X', 'Beraberlik')}${seg('a', p.away, '2', names[1] + ' kazanır')}</div>`;
 }
 const legend1x2 = (h = 'Ev sahibi', a = 'Deplasman') => `<div class="legend"><span><i style="background:var(--home)"></i>1 · ${esc(h)}</span><span><i style="background:var(--draw)"></i>X · Beraberlik</span><span><i style="background:var(--away)"></i>2 · ${esc(a)}</span></div>`;

@@ -205,6 +205,34 @@ function setupCoupon() {
   $('#c-markets').innerHTML = Object.entries(E.MARKETS).map(([k, m]) => `<label><input type="checkbox" value="${k}" ${mk.includes(k) ? 'checked' : ''}>${esc(m.label)}</label>`).join('');
   for (const [id, key] of [['#c-count', 'count'], ['#c-days', 'days'], ['#c-minodd', 'minOdd']]) if (saved[key] != null) $(id).value = String(saved[key]);
   if (saved.useMarket != null) $('#c-market').checked = saved.useMarket;
+  setupTarget(saved);
+}
+
+// Hedef toplam oran: kaydırıcı logaritmik (0 → 1.00, 1000 → 100.000); sayı kutusuna her değer
+// yazılabilir (üst sınır yok), kaydırıcı dışında kalan değerde kaydırıcı uca yaslanır.
+const T_MAX_LOG = 5;
+const sliderToOdd = (v) => 10 ** ((v / 1000) * T_MAX_LOG);
+const oddToSlider = (o) => Math.round((Math.log10(Math.max(o, 1)) / T_MAX_LOG) * 1000);
+const niceOdd = (o) => (o < 10 ? Math.round(o * 100) / 100 : o < 100 ? Math.round(o * 10) / 10 : Math.round(o));
+function setupTarget(saved) {
+  const on = $('#c-target-on'), r = $('#c-target-r'), n = $('#c-target');
+  if (saved.target) { on.checked = true; n.value = String(saved.target); }
+  const sync = () => {
+    const t = Number(n.value), active = on.checked && t > 1;
+    $('.target-ctl').classList.toggle('off', !on.checked);
+    $('#c-minodd').disabled = active;
+    const N = Number($('#c-count').value) || E.autoCount(t);
+    $('#c-perpick').textContent = active ? `Seçim başı ≈ ${fx(t ** (1 / N))} oran${Number($('#c-count').value) ? '' : ` · otomatik ${N} maç`} (en düşük oran bu hedeften belirlenir)` : on.checked ? 'Geçerli bir oran girin (1’den büyük).' : '';
+  };
+  r.addEventListener('input', () => { n.value = String(niceOdd(sliderToOdd(Number(r.value)))); on.checked = true; sync(); });
+  n.addEventListener('input', () => { const t = Number(n.value); if (t > 0) r.value = String(Math.min(1000, oddToSlider(t))); on.checked = true; sync(); });
+  const step = (k) => { const t = Math.max(1.01, Number(n.value) || 2); n.value = String(niceOdd(k > 0 ? (t < 1.5 ? t + 0.05 : t * 1.25) : Math.max(1.01, t < 1.5 ? t - 0.05 : t / 1.25))); r.value = String(Math.min(1000, oddToSlider(Number(n.value)))); on.checked = true; sync(); };
+  $('#c-target-up').addEventListener('click', () => step(1));
+  $('#c-target-dn').addEventListener('click', () => step(-1));
+  on.addEventListener('change', sync);
+  $('#c-count').addEventListener('change', sync);
+  r.value = String(Math.min(1000, oddToSlider(Number(n.value))));
+  sync();
 }
 
 // Son üretilen kupon ve "Tut" ile sabitlenen maçlar (anahtar: lig|ev|dep|tarih).
@@ -217,7 +245,9 @@ async function makeCoupon(vary) {
     markets: [...document.querySelectorAll('#c-markets input:checked')].map((i) => i.value),
     count: Number($('#c-count').value), days: Number($('#c-days').value), minOdd: Number($('#c-minodd').value), vary,
     useMarket: $('#c-market').checked,
+    target: $('#c-target-on').checked && Number($('#c-target').value) > 1 ? Number($('#c-target').value) : null,
   };
+  if (!opts.target && !opts.count) opts.count = 3; // "Otomatik" yalnız hedef oranla anlamlı
   if (!opts.leagues.length) { out.innerHTML = `<div class="card empty">En az bir lig seçin.</div>`; return; }
   if (!opts.markets.length) { out.innerHTML = `<div class="card empty">En az bir bahis türü seçin.</div>`; return; }
   store.set('kupon', JSON.stringify({ ...opts, vary: undefined }));
@@ -243,12 +273,14 @@ function renderCoupon(c, opts) {
     <div class="coupon-head">
       <div><h2 style="margin:0">${opts.vary ? 'Alternatif' : 'En olası'} kupon · ${c.picks.length} maç</h2><span class="sub">${c.scanned} maç tarandı, ${c.candidates} uygun aday${nLock ? ` · ${nLock} maç sabit` : ''}</span></div>
       <div class="coupon-total">
-        <div><div class="l">Tutma olasılığı</div><div class="v">${pct(c.total, 1)}</div></div>
+        ${c.target ? `<div><div class="l">Kupon oranı / hedef</div><div class="v">${fx(c.couponOdd)} <span class="sub">/ ${fx(c.target)}</span></div></div>` : ''}
+        <div><div class="l">Tutma olasılığı</div><div class="v">${c.total >= 0.01 ? pct(c.total, 1) : `≈ 1/${Math.round(1 / c.total).toLocaleString('tr-TR')}`}</div></div>
         <div><div class="l">Adil toplam oran</div><div class="v">${fx(c.fairOdd)}</div></div>
         ${c.bookOdd ? `<div><div class="l">İddaa toplam oran</div><div class="v">${fx(c.bookOdd)}</div></div>` : ''}
       </div>
     </div>
-    ${c.picks.length < opts.count ? `<p class="sub">İstenen ${opts.count} maç yerine ${c.picks.length} uygun maç bulundu.</p>` : ''}
+    ${c.picks.length < (c.wanted ?? opts.count) && !(c.target && c.couponOdd >= c.target * 0.8) ? `<p class="sub">İstenen ${c.wanted ?? opts.count} maç yerine ${c.picks.length} uygun maç bulundu.</p>` : ''}
+    ${c.target && c.couponOdd < c.target * 0.8 ? `<p class="sub">Hedef orana (${fx(c.target)}) ulaşılamadı: seçili bahis türlerinde en yüksek seçim oranı ${fx(c.maxOdd)}. Maç sayısını artırın, "Otomatik" seçin veya Doğru skor / Sürpriz skor / İY-MS gibi yüksek oranlı türleri ekleyin.</p>` : ''}
     ${c.picks.map((p) => {
       const on = cpn.locked.has(p.key);
       return `<div class="pick-row${on ? ' locked' : ''}">

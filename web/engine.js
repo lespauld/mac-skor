@@ -184,8 +184,11 @@ function drawWeighted(arr, w) {
  *        iki seçimden biri olasılıkla ağırlıklı rastgele seçilir
  * @param {object[]} [o.locked=[]] sabitlenmiş ("tut") seçimler: kuponda aynen kalır
  * @param {string[]} [o.avoid=[]]  mümkünse tekrar getirilmeyecek maç anahtarları (önceki kupon)
+ * @param {number|null} [o.target=null] hedef toplam oran: kupon bu orana olabildiğince yaklaşır, aşmaz.
+ *        Verildiğinde seçim başı oran hedeften türetilir (minOdd yok sayılır). count=0 → maç sayısı otomatik.
  */
-export async function coupon({ leagues: ligs, days, count, markets, minOdd = 1, vary = false, useMarket = true, locked = [], avoid = [] }) {
+export async function coupon({ leagues: ligs, days, count, markets, minOdd = 1, vary = false, useMarket = true, locked = [], avoid = [], target = null }) {
+  if (target && target > 1) return targetCoupon({ ligs, days, count, markets, vary, useMarket, locked, avoid, target });
   const cands = [];
   let scanned = 0;
   const lockedKeys = new Set(locked.map((p) => p.key));
@@ -227,8 +230,74 @@ export async function coupon({ leagues: ligs, days, count, markets, minOdd = 1, 
       for (let i = pool.length - 1; i >= 0; i--) if (pool[i].c === c) pool.splice(i, 1); // maç başına tek seçim
     }
   }
+  return finish(locked, fresh, scanned, cands.length + locked.length);
+}
+
+function finish(locked, fresh, scanned, candidates, extra = {}) {
   const picks = [...locked.map((p) => ({ ...p, locked: true })), ...fresh.map((p) => ({ ...p, locked: false }))].sort((a, b) => a.date.localeCompare(b.date));
   const total = picks.reduce((s, c) => s * c.p, 1);
   const allOdds = picks.length && picks.every((c) => c.odd);
-  return { picks, total, fairOdd: picks.length ? 1 / total : null, bookOdd: allOdds ? picks.reduce((s, c) => s * c.odd, 1) : null, scanned, candidates: cands.length + locked.length };
+  return { picks, total, fairOdd: picks.length ? 1 / total : null, bookOdd: allOdds ? picks.reduce((s, c) => s * c.odd, 1) : null, couponOdd: picks.reduce((s, c) => s * oddOf(c), 1), scanned, candidates, ...extra };
+}
+
+/** Kuponda kullanılan oran: iddaa oranı varsa o, yoksa modelin adil oranı (1 ÷ olasılık). */
+export const oddOf = (s) => s.odd ?? 1 / s.p;
+/** Hedef orana göre otomatik maç sayısı: seçim başı ≈ 1.5 oran (yüksek olasılıklı seçimler). */
+export const autoCount = (target) => Math.max(1, Math.round(Math.log(target) / Math.log(1.5)));
+
+/**
+ * Hedef oranlı kupon. Toplam oran ≤ hedef olacak şekilde, her adımda kalan oran bütçesini kalan
+ * maç sayısına eşit bölerek seçim başı hedef oran bulunur ve ona en yakın seçim alınır.
+ * Adil oranlarda toplam olasılık = 1 ÷ toplam oran olduğundan, aynı toplam oranda olasılığı artıran
+ * tek şey iddaa oranının modelin adil oranından yüksek olmasıdır (değer): bu seçimler öne alınır.
+ */
+async function targetCoupon({ ligs, days, count, markets, vary, useMarket, locked, avoid, target }) {
+  const cands = [];
+  let scanned = 0;
+  const lockedKeys = new Set(locked.map((p) => p.key));
+  for (const lig of ligs) {
+    let o;
+    try { o = await getCtx(lig); } catch { continue; }
+    for (const { m, r } of upcomingPredictions(o.data.matches, o.ctx, days)) {
+      if (!r) continue;
+      scanned++;
+      const key = matchKey(lig, m);
+      if (lockedKeys.has(key)) continue;
+      const opts = selections(r, useMarket).filter((s) => markets.includes(s.market) && oddOf(s) > 1.01);
+      if (!opts.length) continue;
+      opts.sort((a, b) => b.p - a.p);
+      cands.push({ key, league: lig, leagueName: o.data.name, date: m.date, home: m.home, away: m.away, referee: m.referee ?? null, opts });
+    }
+  }
+  const N = count > 0 ? count : autoCount(target) + locked.length;
+  const need = Math.max(0, N - locked.length);
+  let R = Math.log(target) - locked.reduce((s, p) => s + Math.log(oddOf(p)), 0); // kalan log-oran bütçesi
+  const avoidSet = new Set(avoid);
+  let pool = cands.filter((c) => !avoidSet.has(c.key));
+  if (pool.length < need) pool = cands;
+  const used = {};
+  for (const p of locked) used[p.market] = (used[p.market] ?? 0) + 1;
+  const fresh = [];
+  const MIN_LOG = Math.log(1.03);
+  while (fresh.length < need && pool.length && R > MIN_LOG / 2) {
+    const m = need - fresh.length, ideal = R / m;
+    const cap = R - (m - 1) * MIN_LOG; // sonraki maçlara da yer kalsın
+    const scored = [];
+    for (const c of pool) for (const s of c.opts) {
+      const lo = Math.log(oddOf(s));
+      if (lo > cap + 1e-9) continue;
+      const value = Math.log(s.p * oddOf(s)); // >0: iddaa oranı modelin adil oranından yüksek
+      const score = Math.abs(lo - ideal) / Math.max(ideal, 0.1) - 0.5 * value + (vary ? 0.15 * (used[s.market] ?? 0) : 0.02 * (used[s.market] ?? 0));
+      scored.push({ c, s, score, lo });
+    }
+    if (!scored.length) break;
+    scored.sort((a, b) => a.score - b.score);
+    const pick = vary ? drawWeighted(scored.slice(0, 8), (x) => Math.exp(-4 * (x.score - scored[0].score))) : scored[0];
+    fresh.push({ key: pick.c.key, league: pick.c.league, leagueName: pick.c.leagueName, date: pick.c.date, home: pick.c.home, away: pick.c.away, referee: pick.c.referee, ...pick.s, alt: pick.c.opts.filter((x) => x !== pick.s).slice(0, 2) });
+    R -= pick.lo;
+    used[pick.s.market] = (used[pick.s.market] ?? 0) + 1;
+    pool = pool.filter((c) => c !== pick.c);
+  }
+  const maxOdd = Math.max(1, ...cands.flatMap((c) => c.opts.map(oddOf)));
+  return finish(locked, fresh, scanned, cands.length + locked.length, { target, perPick: need ? Math.exp((Math.log(target) - locked.reduce((s, p) => s + Math.log(oddOf(p)), 0)) / need) : null, maxOdd, wanted: N });
 }

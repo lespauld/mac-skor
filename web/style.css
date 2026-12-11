@@ -63,7 +63,7 @@ h3 { font-size: 13px; margin: 0 0 8px; font-weight: 600; color: var(--text-secon
 .brand { display: flex; flex-direction: column; gap: 2px; }
 .controls { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
 .ctl { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-secondary); }
-select, .btn {
+select, .btn, input[type=number] {
   font: inherit; color: var(--text-primary); background: var(--surface-1);
   border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; min-height: 36px;
 }
@@ -257,6 +257,15 @@ h1 img { vertical-align: -5px; margin-right: 8px; border-radius: 6px; }
 .pick-row .lock[aria-pressed="true"] { background: var(--accent, #257de0); color: #fff; border-color: transparent; }
 .pick-row.locked { background: color-mix(in srgb, var(--accent, #257de0) 7%, transparent); border-radius: 8px; padding-left: 8px; padding-right: 8px; }
 .coupon-actions { margin-top: 12px; flex-wrap: wrap; }
+.coupon-total { flex-wrap: wrap; row-gap: 8px; }
+.coupon-total .v { white-space: nowrap; }
+.coupon-total .v .sub { font-size: 13px; font-weight: 400; }
+@media (max-width: 640px) { .coupon-total .v { font-size: 19px !important; } .coupon-total { gap: 14px !important; } }
+.target-ctl { display: flex; flex-direction: column; gap: 4px; flex: 1 1 320px; min-width: 0; }
+.target-row { display: flex; align-items: center; gap: 6px; }
+.target-row input[type=range] { flex: 1; min-width: 80px; accent-color: var(--accent); }
+.target-row input[type=number] { width: 96px; font-variant-numeric: tabular-nums; }
+.target-ctl.off .target-row { opacity: .45; }
 .odds-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-top: 8px; }
 .odds-mk { background: var(--surface-2); border-radius: 8px; padding: 6px 8px; }
 .odds-mk .t { font-size: 11px; color: var(--text-secondary); margin-bottom: 4px; }

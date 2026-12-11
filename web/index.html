@@ -61,7 +61,7 @@
         <div class="form-row">
           <label class="ctl">Maç sayısı
             <select id="c-count">
-              <option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option><option>6</option><option>8</option><option>10</option>
+              <option value="0">Otomatik (hedef orana göre)</option><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option><option>6</option><option>8</option><option>10</option>
             </select>
           </label>
           <label class="ctl">Zaman aralığı
@@ -74,6 +74,16 @@
               <option value="1" selected>Sınır yok</option><option value="1.2">1.20</option><option value="1.3">1.30</option><option value="1.5">1.50</option><option value="1.8">1.80</option><option value="2">2.00</option>
             </select>
           </label>
+          <div class="ctl target-ctl">
+            <label class="check"><input type="checkbox" id="c-target-on"> Hedef toplam oran</label>
+            <div class="target-row">
+              <button type="button" class="btn ghost icon" id="c-target-dn" aria-label="Oranı azalt">−</button>
+              <input type="range" id="c-target-r" min="0" max="1000" step="1" value="477" aria-label="Hedef toplam oran skalası">
+              <button type="button" class="btn ghost icon" id="c-target-up" aria-label="Oranı artır">+</button>
+              <input type="number" id="c-target" min="1.01" step="any" value="3" inputmode="decimal" aria-label="Hedef toplam oran">
+            </div>
+            <span class="sub" id="c-perpick"></span>
+          </div>
         </div>
         <div class="form-row small">
           <label class="check"><input type="checkbox" id="c-market" checked> İddaa oranı olan maçlarda olasılığı piyasayla birleştir</label>

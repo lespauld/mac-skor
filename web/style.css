@@ -252,6 +252,22 @@ h1 img { vertical-align: -5px; margin-right: 8px; border-radius: 6px; }
 .pick-row .sel b { display: inline-block; background: var(--surface-2); border-radius: 6px; padding: 3px 8px; font-size: 13px; }
 .pick-row .sel .p { font-size: 12px; color: var(--text-secondary); margin-top: 4px; font-variant-numeric: tabular-nums; }
 .pick-row .bar { grid-column: 1 / -1; }
+.pick-row { grid-template-columns: 1fr auto auto; }
+.pick-row .lock { grid-column: 3; grid-row: 1 / span 2; align-self: center; min-width: 64px; padding: 6px 10px; font-size: 13px; }
+.pick-row .lock[aria-pressed="true"] { background: var(--accent, #257de0); color: #fff; border-color: transparent; }
+.pick-row.locked { background: color-mix(in srgb, var(--accent, #257de0) 7%, transparent); border-radius: 8px; padding-left: 8px; padding-right: 8px; }
+.coupon-actions { margin-top: 12px; flex-wrap: wrap; }
+.odds-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-top: 8px; }
+.odds-mk { background: var(--surface-2); border-radius: 8px; padding: 6px 8px; }
+.odds-mk .t { font-size: 11px; color: var(--text-secondary); margin-bottom: 4px; }
+.odds-mk .o { display: flex; gap: 4px; }
+.odds-mk .o > div { flex: 1; text-align: center; font-variant-numeric: tabular-nums; border-radius: 6px; padding: 2px 0; }
+.odds-mk .o .k { font-size: 11px; color: var(--text-secondary); }
+.odds-mk .o .v { font-weight: 700; font-size: 14px; }
+.odds-mk .o .f { font-size: 11px; color: var(--text-secondary); }
+.odds-mk .o .val { outline: 2px solid var(--good, #0ca30c); outline-offset: -2px; }
+.odds-match { padding: 12px 0; border-bottom: 1px solid var(--grid); }
+.odds-match:last-child { border-bottom: none; }
 
 /* Masaüstü/mobil alternatif görünümler */
 .only-mob { display: none; }

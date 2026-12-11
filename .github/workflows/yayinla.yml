@@ -1,9 +1,9 @@
-# Veriyi her 6 saatte bir indirir, siteyi derler ve GitHub Pages'e yayınlar.
+# Veriyi ve iddaa oranlarını her 2 saatte bir indirir, siteyi derler ve GitHub Pages'e yayınlar.
 name: Veriyi güncelle ve yayınla
 
 on:
   schedule:
-    - cron: "15 */6 * * *"   # UTC 00:15, 06:15, 12:15, 18:15 (TR saati +3)
+    - cron: "15 */2 * * *"   # 2 saatte bir, UTC xx:15 (TR saati +3)
   workflow_dispatch: {}       # Actions sekmesinden elle çalıştırma
   push:
     branches: [main]

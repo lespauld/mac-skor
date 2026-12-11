@@ -157,6 +157,45 @@ function renderUpcoming() {
   });
 }
 
+// ---------- Sekme: İddaa oranları ----------
+// Nesine oranlarının dizilişi: ms/iy [1,X,2] · cs [1X,12,X2] · kg [Var,Yok] · au*/iy15 [Alt,Üst]
+function oddsMarkets(p) {
+  const q = p.p, h = p.ht;
+  return [
+    ['ms', 'Maç sonucu', ['1', 'X', '2'], [q.home, q.draw, q.away]],
+    ['cs', 'Çifte şans', ['1-X', '1-2', 'X-2'], [q.home + q.draw, q.home + q.away, q.draw + q.away]],
+    ['au15', 'Alt/Üst 1.5', ['Alt', 'Üst'], [1 - p.over15, p.over15]],
+    ['au25', 'Alt/Üst 2.5', ['Alt', 'Üst'], [1 - p.over25, p.over25]],
+    ['au35', 'Alt/Üst 3.5', ['Alt', 'Üst'], [1 - p.over35, p.over35]],
+    ['kg', 'Karşılıklı gol', ['Var', 'Yok'], [p.btts, 1 - p.btts]],
+    ['iy', 'İlk yarı', ['1', 'X', '2'], [h.home, h.draw, h.away]],
+    ['iy15', 'İY Alt/Üst 1.5', ['Alt', 'Üst'], [1 - p.ht15, p.ht15]],
+  ];
+}
+const VALUE_EDGE = 1.05; // model olasılığı × oran ≥ 1.05 → model bu seçimi değerli buluyor
+
+function renderOdds() {
+  const ov = state.ov, el = $('#tab-odds');
+  const list = ov.upcoming.filter((u) => u.pred?.odds?.ms);
+  if (!list.length) { el.innerHTML = `<div class="card empty">${esc(ov.name)} için Nesine bülteninde şu an oranı açıklanmış maç yok. Oranlar genellikle maçtan birkaç gün önce açılır.</div>`; return; }
+  const last = list.map((u) => u.pred.odds.at).filter(Boolean).sort().at(-1);
+  const blocks = list.map((u) => {
+    const p = u.pred;
+    const cells = oddsMarkets(p).filter(([k]) => p.odds[k]).map(([k, t, labels, probs]) => `<div class="odds-mk"><div class="t">${t}</div><div class="o">${labels.map((l, i) => {
+      const o = p.odds[k][i], val = probs[i] * o >= VALUE_EDGE;
+      return `<div class="${val ? 'val' : ''}" data-tip="<b>${esc(t)} ${esc(l)}</b><br>İddaa ${fx(o)} → paylı olasılık %${(100 / o).toFixed(0)}<br>Model %${(100 * probs[i]).toFixed(0)} → adil oran ${fx(1 / probs[i])}${val ? '<br><b>Model değerli buluyor</b>' : ''}"><div class="k">${l}</div><div class="v">${fx(o)}</div><div class="f">${fx(1 / probs[i])}</div></div>`;
+    }).join('')}</div></div>`).join('');
+    return `<div class="odds-match">
+      <div class="when sub">${trDate(u.date)}${u.week ? ` · ${u.week}. hafta` : ''}${p.odds.at ? ` · oran ${new Date(p.odds.at).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })}` : ''}</div>
+      <div class="teams"><b>${esc(u.home)}</b> – <b>${esc(u.away)}</b> <span class="sub">· tahmini skor ${p.predicted.score}</span></div>
+      <div class="odds-grid">${cells}</div></div>`;
+  }).join('');
+  el.innerHTML = `<div class="card"><h2>Güncel iddaa oranları</h2>
+    <p class="sub">${list.length} maç · son güncelleme ${last ? new Date(last).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' }) : '–'}. Her seçenekte üstte iddaa oranı, altta modelin adil oranı (1 ÷ model olasılığı) yazar. Yeşil çerçeve: model olasılığı × oran ≥ ${VALUE_EDGE.toFixed(2)}, yani model o seçeneği bahis sitesinden daha olası buluyor.</p>
+    ${blocks}
+    <p class="sub">Oranlar Nesine'nin açık bülteninden site her güncellendiğinde (yaklaşık 2 saatte bir) alınır; anlık oranlar farklı olabilir. Bahis tavsiyesi değildir.</p></div>`;
+}
+
 // ---------- Sekme: Kupon ----------
 function setupCoupon() {
   const saved = JSON.parse(store.get('kupon') || '{}');
@@ -167,6 +206,9 @@ function setupCoupon() {
   for (const [id, key] of [['#c-count', 'count'], ['#c-days', 'days'], ['#c-minodd', 'minOdd']]) if (saved[key] != null) $(id).value = String(saved[key]);
   if (saved.useMarket != null) $('#c-market').checked = saved.useMarket;
 }
+
+// Son üretilen kupon ve "Tut" ile sabitlenen maçlar (anahtar: lig|ev|dep|tarih).
+const cpn = { picks: [], locked: new Set(), opts: null };
 
 async function makeCoupon(vary) {
   const out = $('#coupon-result');
@@ -179,31 +221,60 @@ async function makeCoupon(vary) {
   if (!opts.leagues.length) { out.innerHTML = `<div class="card empty">En az bir lig seçin.</div>`; return; }
   if (!opts.markets.length) { out.innerHTML = `<div class="card empty">En az bir bahis türü seçin.</div>`; return; }
   store.set('kupon', JSON.stringify({ ...opts, vary: undefined }));
+  // Sabitlenen seçimler aynen kalır; "Tekrar üret"te önceki kupondaki diğer maçlar mümkünse getirilmez.
+  opts.locked = cpn.picks.filter((p) => cpn.locked.has(p.key));
+  opts.avoid = vary ? cpn.picks.filter((p) => !cpn.locked.has(p.key)).map((p) => p.key) : [];
   out.innerHTML = spinner(`${opts.leagues.length} ligin modeli kuruluyor ve maçlar taranıyor…`);
   await new Promise((r) => setTimeout(r, 30));
   try {
     const c = await E.coupon(opts);
-    if (!c.picks.length) { out.innerHTML = `<div class="card empty">Seçilen ölçütlere uyan maç bulunamadı (${c.scanned} maç tarandı). Zaman aralığını genişletin, lig ekleyin veya oran sınırını düşürün.</div>`; return; }
-    const lname = (code) => state.leagues.find((l) => l.code === code)?.name ?? code;
-    out.innerHTML = `<div class="card">
-      <div class="coupon-head">
-        <div><h2 style="margin:0">${vary ? 'Alternatif' : 'En olası'} kupon · ${c.picks.length} maç</h2><span class="sub">${c.scanned} maç tarandı, ${c.candidates} uygun aday</span></div>
-        <div class="coupon-total">
-          <div><div class="l">Tutma olasılığı</div><div class="v">${pct(c.total, 1)}</div></div>
-          <div><div class="l">Adil toplam oran</div><div class="v">${fx(c.fairOdd)}</div></div>
-          ${c.bookOdd ? `<div><div class="l">İddaa toplam oran</div><div class="v">${fx(c.bookOdd)}</div></div>` : ''}
-        </div>
-      </div>
-      ${c.picks.length < opts.count ? `<p class="sub">İstenen ${opts.count} maç yerine ${c.picks.length} uygun maç bulundu.</p>` : ''}
-      ${c.picks.map((p) => `<div class="pick-row">
-        <div><div class="when">${trDate(p.date)} · ${esc(lname(p.league))}</div><div class="teams">${esc(p.home)} – ${esc(p.away)}</div></div>
-        <div class="sel"><b>${esc(p.pick)}</b><div class="p">%${(100 * p.p).toFixed(1)} · adil ${fx(1 / p.p)}${p.odd ? ` · iddaa <b>${fx(p.odd)}</b>` : ''}</div>${p.odd && Math.abs(p.model - p.p) > 0.005 ? `<div class="p">yalnız model %${(100 * p.model).toFixed(0)}</div>` : ''}</div>
-        <div class="bar">${hbar(p.p, 1, '')}</div>
-        ${p.alt.length ? `<div class="when" style="grid-column:1/-1">Alternatif: ${p.alt.map((a) => `${esc(a.pick)} (%${(100 * a.p).toFixed(0)})`).join(' · ')}</div>` : ''}
-      </div>`).join('')}
-      <p class="sub">Olasılıklar modelden gelir${opts.useMarket ? '; iddaa oranı olan maçlarda model ile Nesine oranlarından çıkan (bahis payı arındırılmış) olasılığın eşit ağırlıklı ortalaması kullanılır' : ''}. Toplam olasılık maçların birbirinden bağımsız olduğu varsayımıyla çarpılarak bulunur. "Adil oran" = 1 ÷ olasılık; bahis sitesinin oranı bundan yüksekse model o seçimi değerli bulur. Bu bir örnektir, kazanç garantisi yoktur.</p>
-    </div>`;
+    cpn.picks = c.picks; cpn.opts = opts;
+    cpn.locked = new Set(c.picks.filter((p) => cpn.locked.has(p.key)).map((p) => p.key));
+    renderCoupon(c, opts);
   } catch (e) { out.innerHTML = `<div class="card empty">Hata: ${esc(e.message)}</div>`; }
+}
+
+function renderCoupon(c, opts) {
+  const out = $('#coupon-result');
+  if (!c.picks.length) { out.innerHTML = `<div class="card empty">Seçilen ölçütlere uyan maç bulunamadı (${c.scanned} maç tarandı). Zaman aralığını genişletin, lig ekleyin veya oran sınırını düşürün.</div>`; return; }
+  const lname = (code) => state.leagues.find((l) => l.code === code)?.name ?? code;
+  const nLock = cpn.locked.size;
+  out.innerHTML = `<div class="card">
+    <div class="coupon-head">
+      <div><h2 style="margin:0">${opts.vary ? 'Alternatif' : 'En olası'} kupon · ${c.picks.length} maç</h2><span class="sub">${c.scanned} maç tarandı, ${c.candidates} uygun aday${nLock ? ` · ${nLock} maç sabit` : ''}</span></div>
+      <div class="coupon-total">
+        <div><div class="l">Tutma olasılığı</div><div class="v">${pct(c.total, 1)}</div></div>
+        <div><div class="l">Adil toplam oran</div><div class="v">${fx(c.fairOdd)}</div></div>
+        ${c.bookOdd ? `<div><div class="l">İddaa toplam oran</div><div class="v">${fx(c.bookOdd)}</div></div>` : ''}
+      </div>
+    </div>
+    ${c.picks.length < opts.count ? `<p class="sub">İstenen ${opts.count} maç yerine ${c.picks.length} uygun maç bulundu.</p>` : ''}
+    ${c.picks.map((p) => {
+      const on = cpn.locked.has(p.key);
+      return `<div class="pick-row${on ? ' locked' : ''}">
+      <div><div class="when">${trDate(p.date)} · ${esc(lname(p.league))}</div><div class="teams">${esc(p.home)} – ${esc(p.away)}</div></div>
+      <div class="sel"><b class="${p.market === 'surpriz' ? 'surprise' : ''}">${esc(p.pick)}</b><div class="p">%${(100 * p.p).toFixed(1)} · adil ${fx(1 / p.p)}${p.odd ? ` · iddaa <b>${fx(p.odd)}</b>` : ''}</div>${p.odd && Math.abs(p.model - p.p) > 0.005 ? `<div class="p">yalnız model %${(100 * p.model).toFixed(0)}</div>` : ''}</div>
+      <div class="bar">${hbar(p.p, 1, '')}</div>
+      <button class="btn ghost lock" data-key="${esc(p.key)}" aria-pressed="${on}" title="${on ? 'Sabitlemeyi kaldır' : 'Bu seçimi sabitle: yeniden üretince kuponda kalır'}">${on ? '🔒 Sabit' : 'Tut'}</button>
+      ${p.alt.length ? `<div class="when" style="grid-column:1/-1">Alternatif: ${p.alt.map((a) => `${esc(a.pick)} (%${(100 * a.p).toFixed(0)})`).join(' · ')}</div>` : ''}
+    </div>`;
+    }).join('')}
+    <div class="form-row coupon-actions">
+      <button class="btn" data-act="vary">Tekrar üret${nLock ? ` (${nLock} sabit kalır)` : ''}</button>
+      <button class="btn ghost" data-act="best">En olası ile tamamla</button>
+      ${nLock ? '<button class="btn ghost" data-act="clear">Sabitleri kaldır</button>' : ''}
+    </div>
+    <p class="sub">"Tut" ile sabitlediğiniz seçimler kuponda kalır; "Tekrar üret" kalan yerleri önceki kupondakilerden farklı maçlarla, olasılığa göre ağırlıklı rastgele doldurur. Olasılıklar modelden gelir${opts.useMarket ? '; iddaa oranı olan maçlarda model ile Nesine oranlarından çıkan (bahis payı arındırılmış) olasılığın eşit ağırlıklı ortalaması kullanılır' : ''}. Toplam olasılık maçların birbirinden bağımsız olduğu varsayımıyla çarpılarak bulunur. "Adil oran" = 1 ÷ olasılık; bahis sitesinin oranı bundan yüksekse model o seçimi değerli bulur. Bu bir örnektir, kazanç garantisi yoktur.</p>
+  </div>`;
+  out.querySelectorAll('button.lock').forEach((b) => b.addEventListener('click', () => {
+    const k = b.dataset.key;
+    cpn.locked.has(k) ? cpn.locked.delete(k) : cpn.locked.add(k);
+    renderCoupon(c, opts);
+  }));
+  out.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', () => {
+    if (b.dataset.act === 'clear') { cpn.locked.clear(); renderCoupon(c, opts); return; }
+    makeCoupon(b.dataset.act === 'vary');
+  }));
 }
 
 // ---------- Sekme: Maç Analizi ----------
@@ -564,7 +635,7 @@ function selectTab(name, { load = true } = {}) {
 async function loadLeague() {
   banner(null);
   $('#meta').innerHTML = '<span class="spinner"></span>Model kuruluyor…';
-  for (const s of ['#match-result', '#team-result', '#bt-result', '#tab-upcoming', '#tab-table', '#tab-refs']) $(s).innerHTML = '';
+  for (const s of ['#match-result', '#team-result', '#bt-result', '#tab-upcoming', '#tab-odds', '#tab-table', '#tab-refs']) $(s).innerHTML = '';
   $('#tab-upcoming').innerHTML = spinner('Veri indiriliyor ve model kuruluyor…');
   try {
     state.ov = await E.overview(state.league);
@@ -578,7 +649,7 @@ async function loadLeague() {
   state.abs = { home: [], away: [] };
   setupMatchForm();
   fillSelect($('#t-team'), ov.teams, ov.teams[0]);
-  renderUpcoming(); renderTable(); renderRefs();
+  renderUpcoming(); renderOdds(); renderTable(); renderRefs();
   selectTab(state.tab);
 }
 

@@ -26,7 +26,7 @@ function slimMatch(m) {
   if (m.cards) o.cards = m.cards;
   if (m.referee) o.referee = m.referee;
   if (m.week) o.week = m.week;
-  if (m.odds) { const { at, names, ...odds } = m.odds; o.odds = odds; }
+  if (m.odds) { const { names, ...odds } = m.odds; o.odds = odds; } // at: oranın alındığı an
   if (m.goals) o.goals = m.goals.map((g) => ({ side: g.side, min: g.min, half: g.half, ...(g.pen ? { pen: true } : {}) }));
   if (m.lineup) {
     const side = (s) => s && ({

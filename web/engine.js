@@ -124,6 +124,7 @@ export const MARKETS = {
   iyau: { label: 'İlk yarı 0.5/1.5 Alt/Üst' },
   iyms: { label: 'İY/MS' },
   skor: { label: 'Doğru skor (en olası tek skor)' },
+  surpriz: { label: 'Sürpriz skor (yüksek oran)' },
 };
 
 // İddaa oranı olan seçimlerde olasılık = model ile piyasanın birleşimi (useMarket açıkken).
@@ -159,7 +160,18 @@ function selections(r, useMarket) {
   for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) if (!best || r.timing.htft[a][b] > best.p) best = { p: r.timing.htft[a][b], pick: `İY/MS ${L[a]}/${L[b]}` };
   add('iyms', best.pick, best.p);
   add('skor', `Skor ${r.top[0].score}`, r.top[0].p);
+  if (r.surprise) add('surpriz', `Sürpriz skor ${r.surprise.score}`, r.surprise.p);
   return out;
+}
+
+const matchKey = (lig, m) => `${lig}|${m.home}|${m.away}|${m.date.slice(0, 10)}`;
+
+/** Ağırlıklı rastgele seçim (ağırlık w(x)); seçilen öğe diziden çıkarılır. */
+function drawWeighted(arr, w) {
+  const ws = arr.map(w), tot = ws.reduce((s, x) => s + x, 0);
+  let u = Math.random() * tot, i = 0;
+  while (u > ws[i] && i < arr.length - 1) { u -= ws[i]; i++; }
+  return arr.splice(i, 1)[0];
 }
 /**
  * @param {object} o
@@ -168,39 +180,55 @@ function selections(r, useMarket) {
  * @param {number} o.count      maç sayısı
  * @param {string[]} o.markets  izin verilen piyasalar (MARKETS anahtarları)
  * @param {number} [o.minOdd=1] seçim başına en düşük adil oran (çok düşük oranlı seçimleri ele)
- * @param {boolean} [o.vary=false] en iyilerden rastgele (olasılığa göre ağırlıklı) seçerek farklı kupon üret
+ * @param {boolean} [o.vary=false] farklı kupon üret: geniş aday havuzundan, her maç için en iyi
+ *        iki seçimden biri olasılıkla ağırlıklı rastgele seçilir
+ * @param {object[]} [o.locked=[]] sabitlenmiş ("tut") seçimler: kuponda aynen kalır
+ * @param {string[]} [o.avoid=[]]  mümkünse tekrar getirilmeyecek maç anahtarları (önceki kupon)
  */
-export async function coupon({ leagues: ligs, days, count, markets, minOdd = 1, vary = false, useMarket = true }) {
+export async function coupon({ leagues: ligs, days, count, markets, minOdd = 1, vary = false, useMarket = true, locked = [], avoid = [] }) {
   const cands = [];
   let scanned = 0;
+  const lockedKeys = new Set(locked.map((p) => p.key));
   for (const lig of ligs) {
     let o;
     try { o = await getCtx(lig); } catch { continue; }
     for (const { m, r } of upcomingPredictions(o.data.matches, o.ctx, days)) {
       if (!r) continue;
       scanned++;
+      const key = matchKey(lig, m);
+      if (lockedKeys.has(key)) continue;
       const opts = selections(r, useMarket).filter((s) => markets.includes(s.market) && 1 / s.p >= minOdd);
       if (!opts.length) continue;
       opts.sort((a, b) => b.p - a.p);
-      cands.push({ league: lig, leagueName: o.data.name, date: m.date, home: m.home, away: m.away, referee: m.referee ?? null, ...opts[0], alt: opts.slice(1, 3) });
+      cands.push({ key, league: lig, leagueName: o.data.name, date: m.date, home: m.home, away: m.away, referee: m.referee ?? null, opts });
     }
   }
-  cands.sort((a, b) => b.p - a.p);
-  let picks;
-  if (!vary) picks = cands.slice(0, count);
-  else {
-    // En iyi 2N aday arasından, olasılığın karesiyle ağırlıklı rastgele seçim.
-    const pool = cands.slice(0, Math.max(count * 2, count + 3));
-    picks = [];
-    while (picks.length < count && pool.length) {
-      const w = pool.map((c) => c.p ** 2), tot = w.reduce((s, x) => s + x, 0);
-      let u = Math.random() * tot, i = 0;
-      while (u > w[i] && i < pool.length - 1) { u -= w[i]; i++; }
-      picks.push(pool.splice(i, 1)[0]);
+  const need = Math.max(0, count - locked.length);
+  const asPick = (c, s) => ({ key: c.key, league: c.league, leagueName: c.leagueName, date: c.date, home: c.home, away: c.away, referee: c.referee, ...s, alt: c.opts.filter((x) => x !== s).slice(0, 2) });
+  let fresh;
+  if (!vary) {
+    fresh = [...cands].sort((a, b) => b.opts[0].p - a.opts[0].p).slice(0, need).map((c) => asPick(c, c.opts[0]));
+  } else {
+    // Önceki kupondaki (tutulmayan) maçlar, yeterli aday varsa havuz dışında kalır.
+    const avoidSet = new Set(avoid);
+    let base = cands.filter((c) => !avoidSet.has(c.key));
+    if (base.length < need) base = cands;
+    // Havuz: her maçın her bahis türündeki en iyi seçimi; olasılığa göre ilk max(6N, 40) seçenek.
+    const bestPerMarket = (c) => { const seen = new Set(); return c.opts.filter((s) => !seen.has(s.market) && seen.add(s.market)); };
+    const pool = base.flatMap((c) => bestPerMarket(c).map((s) => ({ c, s }))).sort((a, b) => b.s.p - a.s.p).slice(0, Math.max(need * 6, 40));
+    // Tür çeşitliliği: kuponda zaten olan bir bahis türünün ağırlığı her tekrar için yarıya iner.
+    const used = {};
+    for (const p of locked) used[p.market] = (used[p.market] ?? 0) + 1;
+    fresh = [];
+    while (fresh.length < need && pool.length) {
+      const { c, s } = drawWeighted(pool, (x) => x.s.p * 0.5 ** (used[x.s.market] ?? 0));
+      fresh.push(asPick(c, s));
+      used[s.market] = (used[s.market] ?? 0) + 1;
+      for (let i = pool.length - 1; i >= 0; i--) if (pool[i].c === c) pool.splice(i, 1); // maç başına tek seçim
     }
-    picks.sort((a, b) => a.date.localeCompare(b.date));
   }
+  const picks = [...locked.map((p) => ({ ...p, locked: true })), ...fresh.map((p) => ({ ...p, locked: false }))].sort((a, b) => a.date.localeCompare(b.date));
   const total = picks.reduce((s, c) => s * c.p, 1);
   const allOdds = picks.length && picks.every((c) => c.odd);
-  return { picks, total, fairOdd: picks.length ? 1 / total : null, bookOdd: allOdds ? picks.reduce((s, c) => s * c.odd, 1) : null, scanned, candidates: cands.length };
+  return { picks, total, fairOdd: picks.length ? 1 / total : null, bookOdd: allOdds ? picks.reduce((s, c) => s * c.odd, 1) : null, scanned, candidates: cands.length + locked.length };
 }

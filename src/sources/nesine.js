@@ -33,7 +33,7 @@ function market(e, id, sov) {
 
 /** Bültendeki desteklenen liglerin futbol maçları ve oranları. */
 export async function fetchOdds({ log = () => {} } = {}) {
-  const j = await getJson(URL, { ttlMs: 2 * 3600e3 });
+  const j = await getJson(URL, { ttlMs: 90 * 60e3 });
   const leagueName = new Map((j.sg?.LA ?? []).map((l) => [l.LID, l.N]));
   const out = [];
   for (const e of j.sg?.EA ?? []) {

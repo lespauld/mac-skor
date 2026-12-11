@@ -1,0 +1,57 @@
+# Veriyi her 6 saatte bir indirir, siteyi derler ve GitHub Pages'e yayınlar.
+name: Veriyi güncelle ve yayınla
+
+on:
+  schedule:
+    - cron: "15 */6 * * *"   # UTC 00:15, 06:15, 12:15, 18:15 (TR saati +3)
+  workflow_dispatch: {}       # Actions sekmesinden elle çalıştırma
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # Geçmiş ayların verisi değişmez: önbellekten gelir, kaynak sitelere yük bindirmez.
+      - name: Veri önbelleğini geri yükle
+        uses: actions/cache@v4
+        with:
+          # İndirme önbelleği + iddaa oran arşivi (maç bültenden düştükten sonra da saklanır)
+          path: |
+            data/cache
+            data/*/odds.json
+          key: veri-${{ github.run_id }}
+          restore-keys: veri-
+
+      - name: Veriyi indir ve siteyi derle
+        run: node build.js --fetch
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

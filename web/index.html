@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Açık verilerle futbol maç istatistikleri, hakem ve oyuncu analizi, Dixon-Coles Poisson skor tahmini ve örnek kupon oluşturucu.">
+<meta name="theme-color" content="#257de0">
+<title>Maç Skoru Analizi</title>
+<meta name="claude:search" content="Futbol maç skoru tahmin paneli: Süper Lig ve büyük Avrupa ligleri için Dixon-Coles Poisson modeliyle 1/X/2, alt/üst, karşılıklı gol, ilk yarı ve sürpriz skor olasılıkları. Kullanıcı lig seçer, maç analizi açar, takım, hakem ve oyuncu durumlarını inceler ve örnek kupon oluşturur. Mavi-kırmızı çubuklar, ısı haritası ve tablolar içeren istatistik panosu; iddaa oranlarıyla karşılaştırma içerir.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="viz-root">
+  <header class="top">
+    <div class="brand">
+      <h1><img src="icon.svg" alt="" width="24" height="24">Maç Skoru Analizi</h1>
+      <span class="sub" id="meta">Yükleniyor…</span>
+    </div>
+    <div class="controls">
+      <select id="league" aria-label="Lig"></select>
+      <button id="refresh" class="btn" hidden>Veriyi güncelle</button>
+      <button id="search-open" class="btn ghost icon" title="Ara (takım, oyuncu, hakem)" aria-label="Ara">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15.5 15.5 21 21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+      <button id="theme" class="btn ghost icon" title="Açık/koyu tema" aria-label="Tema değiştir">◐</button>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-tab="upcoming" aria-selected="true">Tahminler</button>
+    <button role="tab" data-tab="coupon">Kupon</button>
+    <button role="tab" data-tab="match">Maç Analizi</button>
+    <button role="tab" data-tab="table">Puan Durumu</button>
+    <button role="tab" data-tab="team">Takım</button>
+    <button role="tab" data-tab="refs">Hakemler</button>
+    <button role="tab" data-tab="test">Model Testi</button>
+  </nav>
+
+  <div id="banner" class="banner" hidden></div>
+
+  <main>
+    <section id="tab-upcoming" class="tab"></section>
+
+    <section id="tab-coupon" class="tab" hidden>
+      <div class="card form-card">
+        <h2>Örnek kupon oluştur</h2>
+        <div class="field">
+          <span class="lbl">Ligler</span>
+          <div class="chips pick" id="c-leagues"></div>
+        </div>
+        <div class="field">
+          <span class="lbl">Bahis türleri</span>
+          <div class="chips pick" id="c-markets"></div>
+        </div>
+        <div class="form-row">
+          <label class="ctl">Maç sayısı
+            <select id="c-count">
+              <option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option><option>6</option><option>8</option><option>10</option>
+            </select>
+          </label>
+          <label class="ctl">Zaman aralığı
+            <select id="c-days">
+              <option value="1">Bugün + yarın</option><option value="3">3 gün</option><option value="7" selected>7 gün</option><option value="14">14 gün</option>
+            </select>
+          </label>
+          <label class="ctl">Seçim başına en düşük oran
+            <select id="c-minodd">
+              <option value="1" selected>Sınır yok</option><option value="1.2">1.20</option><option value="1.3">1.30</option><option value="1.5">1.50</option><option value="1.8">1.80</option><option value="2">2.00</option>
+            </select>
+          </label>
+        </div>
+        <div class="form-row small">
+          <label class="check"><input type="checkbox" id="c-market" checked> İddaa oranı olan maçlarda olasılığı piyasayla birleştir</label>
+        </div>
+        <div class="form-row">
+          <button id="c-make" class="btn">En olası kuponu oluştur</button>
+          <button id="c-vary" class="btn ghost">Farklı kupon üret</button>
+        </div>
+      </div>
+      <div id="coupon-result"></div>
+    </section>
+
+    <section id="tab-match" class="tab" hidden>
+      <div class="card form-card">
+        <div class="form-row">
+          <label class="ctl grow">Ev sahibi <select id="f-home"></select></label>
+          <button id="f-swap" class="btn ghost icon" title="Takımları değiştir" aria-label="Takımları değiştir">⇄</button>
+          <label class="ctl grow">Deplasman <select id="f-away"></select></label>
+          <label class="ctl grow">Hakem <select id="f-ref"></select></label>
+        </div>
+        <div class="form-row">
+          <div class="absent">
+            <span class="lbl">Ev eksikleri</span>
+            <div class="chips" id="f-abs-home"></div>
+            <select id="f-add-home" class="add" aria-label="Ev sahibi eksik oyuncu ekle"><option value="">+ oyuncu ekle</option></select>
+          </div>
+          <div class="absent">
+            <span class="lbl">Deplasman eksikleri</span>
+            <div class="chips" id="f-abs-away"></div>
+            <select id="f-add-away" class="add" aria-label="Deplasman eksik oyuncu ekle"><option value="">+ oyuncu ekle</option></select>
+          </div>
+        </div>
+        <div class="form-row small">
+          <label class="check"><input type="checkbox" id="f-susp" checked> Cezalı / kadroda olmayan oyuncuları otomatik düş</label>
+          <label class="check"><input type="checkbox" id="f-refeff" checked> Hakem etkisini uygula</label>
+        </div>
+      </div>
+      <div id="match-result"></div>
+    </section>
+
+    <section id="tab-table" class="tab" hidden></section>
+
+    <section id="tab-team" class="tab" hidden>
+      <div class="card form-card"><label class="ctl">Takım <select id="t-team"></select></label></div>
+      <div id="team-result"></div>
+    </section>
+
+    <section id="tab-refs" class="tab" hidden></section>
+
+    <section id="tab-test" class="tab" hidden>
+      <div class="card form-card form-row">
+        <label class="ctl">Test sezonu <select id="bt-season"></select></label>
+        <span class="sub">Her maç günü, model yalnızca o günden önceki verilerle yeniden kurularak test edildi.</span>
+      </div>
+      <div id="bt-result"></div>
+    </section>
+  </main>
+  <footer class="foot">
+    Veri: ESPN (sonuç, şut, kart) · TFF (hakem, kadro, kart). Model: Dixon-Coles Poisson + şut temelli xG vekili; hesaplamalar tarayıcınızda yapılır.
+    <br>Bu site istatistiksel tahmin üretir; sonuç garantisi vermez ve bahis tavsiyesi değildir. Kuponlar örnektir. 18 yaşından küçüklerin bahis oynaması yasaktır.
+  </footer>
+
+<div id="search" class="search" hidden role="dialog" aria-modal="true" aria-label="Arama">
+  <div class="search-box">
+    <div class="search-head">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15.5 15.5 21 21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <input id="search-input" type="search" placeholder="Takım, oyuncu veya hakem ara…" autocomplete="off" enterkeyhint="search">
+      <button id="search-close" class="btn ghost" aria-label="Aramayı kapat">Kapat</button>
+    </div>
+    <div id="search-results" class="search-results"></div>
+  </div>
+</div>
+</div>
+<div id="tip" class="tip" role="tooltip" hidden></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+{
+  "name": "mac-skor-analizi",
+  "version": "0.1.0",
+  "description": "Açık verilerle (ESPN + TFF) maç istatistikleri, hakem/oyuncu analizi ve Dixon-Coles Poisson skor tahmini",
+  "type": "module",
+  "bin": { "mac-skor": "./cli.js" },
+  "scripts": {
+    "veri": "node cli.js veri-cek --lig tur.1",
+    "derle": "node build.js",
+    "derle-tam": "node build.js --fetch",
+    "panel": "node server.js --build",
+    "tahmin": "node cli.js tahmin --lig tur.1",
+    "test-model": "node cli.js test --lig tur.1"
+  },
+  "engines": { "node": ">=20" },
+  "license": "MIT"
+}

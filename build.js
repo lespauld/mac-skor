@@ -5,6 +5,7 @@
 //   node build.js --fetch --lig tur.1,eng.1
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { buildDataset, loadDataset } from './src/dataset.js';
 import { LEAGUES } from './src/sources/espn.js';
 import { backtest } from './src/backtest.js';
@@ -17,7 +18,27 @@ const args = parseArgs(process.argv.slice(2));
 const log = (...a) => console.log(...a);
 
 // Tarayıcıda çalışan saf modüller (node:* kullanmayanlar).
-const BROWSER_MODULES = ['util.js', 'predict.js', 'models/dixonColes.js', 'stats/team.js', 'stats/referee.js', 'stats/player.js', 'stats/timing.js', 'stats/market.js'];
+/**
+ * Önbellek kırma: tarayıcılar (özellikle mobil) JS/CSS dosyalarını eski sürümden yükleyip yeni
+ * index.html ile karıştırabiliyor. Tüm göreli import'lara ve index.html'deki dosyalara içerik
+ * özetinden türetilen ?v=… eklenir; dosya değişince adres de değişir.
+ */
+function bustCache() {
+  const files = [];
+  const walk = (d) => { for (const f of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, f.name); if (f.isDirectory()) { if (f.name !== 'data') walk(p); } else if (/\.(js|css|html)$/.test(f.name)) files.push(p); } };
+  walk(DIST);
+  const h = crypto.createHash('sha1');
+  for (const f of files.sort()) h.update(fs.readFileSync(f));
+  const v = h.digest('hex').slice(0, 10);
+  for (const f of files) {
+    let s = fs.readFileSync(f, 'utf8');
+    if (f.endsWith('.js')) s = s.replace(/((?:from|import)\s*\(?\s*['"])(\.{1,2}\/[^'"?]+\.js)(['"])/g, `$1$2?v=${v}$3`);
+    if (f.endsWith('.html')) s = s.replace(/((?:src|href)=")((?:app\.js|style\.css))(")/g, `$1$2?v=${v}$3`);
+    fs.writeFileSync(f, s);
+  }
+}
+
+const BROWSER_MODULES =['util.js', 'predict.js', 'models/dixonColes.js', 'stats/team.js', 'stats/referee.js', 'stats/player.js', 'stats/timing.js', 'stats/market.js'];
 
 // Tarayıcıya giden veriyi küçültür: yalnızca modelin ve arayüzün kullandığı alanlar.
 function slimMatch(m) {
@@ -60,6 +81,7 @@ async function main() {
     fs.copyFileSync(path.join(ROOT, 'src', f), dst);
   }
   fs.writeFileSync(path.join(DIST, '.nojekyll'), '');
+  bustCache();
 
   const index = [];
   const search = { teams: [], players: [], referees: [] };

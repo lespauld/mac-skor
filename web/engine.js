@@ -209,21 +209,35 @@ export async function coupon({ leagues: ligs, days, count, markets, minOdd = 1, 
   const need = Math.max(0, count - locked.length);
   const asPick = (c, s) => ({ key: c.key, league: c.league, leagueName: c.leagueName, date: c.date, home: c.home, away: c.away, referee: c.referee, ...s, alt: c.opts.filter((x) => x !== s).slice(0, 2) });
   let fresh;
+  // Sürpriz skorun olasılığı (%3-8) diğer türlerin çok altında kaldığından olasılık sırasında hiç
+  // seçilmez. Sürpriz skor başka türlerle birlikte seçildiyse kupona bir sürpriz skor ayrılır.
+  const withSurprise = markets.includes('surpriz') && markets.length > 1 && need > 0 && !locked.some((p) => p.market === 'surpriz');
+  if (withSurprise) {
+    const sc = cands.map((c) => ({ c, s: c.opts.find((s) => s.market === 'surpriz') })).filter((x) => x.s);
+    if (sc.length) {
+      sc.sort((a, b) => b.s.p - a.s.p);
+      const pick = vary ? drawWeighted(sc.slice(0, 6), (x) => x.s.p) : sc[0];
+      locked = [...locked, { ...asPick(pick.c, pick.s), autoSurprise: true }];
+      const i = cands.indexOf(pick.c); cands.splice(i, 1);
+    }
+  }
+  const need2 = Math.max(0, count - locked.length);
+  for (const c of cands) c.opts = c.opts.filter((s) => s.market !== 'surpriz' || !withSurprise); // en fazla bir sürpriz
   if (!vary) {
-    fresh = [...cands].sort((a, b) => b.opts[0].p - a.opts[0].p).slice(0, need).map((c) => asPick(c, c.opts[0]));
+    fresh = [...cands].filter((c) => c.opts.length).sort((a, b) => b.opts[0].p - a.opts[0].p).slice(0, need2).map((c) => asPick(c, c.opts[0]));
   } else {
     // Önceki kupondaki (tutulmayan) maçlar, yeterli aday varsa havuz dışında kalır.
     const avoidSet = new Set(avoid);
     let base = cands.filter((c) => !avoidSet.has(c.key));
-    if (base.length < need) base = cands;
+    if (base.length < need2) base = cands;
     // Havuz: her maçın her bahis türündeki en iyi seçimi; olasılığa göre ilk max(6N, 40) seçenek.
     const bestPerMarket = (c) => { const seen = new Set(); return c.opts.filter((s) => !seen.has(s.market) && seen.add(s.market)); };
-    const pool = base.flatMap((c) => bestPerMarket(c).map((s) => ({ c, s }))).sort((a, b) => b.s.p - a.s.p).slice(0, Math.max(need * 6, 40));
+    const pool = base.flatMap((c) => bestPerMarket(c).map((s) => ({ c, s }))).sort((a, b) => b.s.p - a.s.p).slice(0, Math.max(need2 * 6, 40));
     // Tür çeşitliliği: kuponda zaten olan bir bahis türünün ağırlığı her tekrar için yarıya iner.
     const used = {};
     for (const p of locked) used[p.market] = (used[p.market] ?? 0) + 1;
     fresh = [];
-    while (fresh.length < need && pool.length) {
+    while (fresh.length < need2 && pool.length) {
       const { c, s } = drawWeighted(pool, (x) => x.s.p * 0.5 ** (used[x.s.market] ?? 0));
       fresh.push(asPick(c, s));
       used[s.market] = (used[s.market] ?? 0) + 1;

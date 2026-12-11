@@ -111,7 +111,9 @@ function renderUpcoming() {
   else {
     const absN = (p) => (p ? [...p.absences.home, ...p.absences.away].length : 0);
     const susB = (n) => (n ? ` <span class="badge crit" title="Cezalı veya kadroda olmayan oyuncu"><span class="ic">⛔</span>${n}</span>` : '');
-    const oddsCell = (p) => (p.odds?.ms ? `<span class="num" data-tip="Nesine oranı 1 · X · 2<br>Paysız olasılık: ${pct(p.market.home)} · ${pct(p.market.draw)} · ${pct(p.market.away)}">${oddsTxt(p.odds.ms)}</span>` : '<span class="muted">–</span>');
+    // Kısa oran satırı: 2.5 Alt/Üst ve KG Var/Yok (tamamı Maç Analizi'nde)
+    const oddsMini = (p) => [p.odds?.au25 && `2.5 A ${fx(p.odds.au25[0])} Ü ${fx(p.odds.au25[1])}`, p.odds?.kg && `KG V ${fx(p.odds.kg[0])} Y ${fx(p.odds.kg[1])}`].filter(Boolean).join(' · ');
+    const oddsCell = (p) => (p.odds?.ms ? `<span class="num" data-tip="Nesine oranı 1 · X · 2<br>Paysız olasılık: ${pct(p.market.home)} · ${pct(p.market.draw)} · ${pct(p.market.away)}${oddsTime(p) ? `<br>${oddsTime(p)} itibarıyla` : ''}<br>Tüm oranlar için maça dokunun">${oddsTxt(p.odds.ms)}</span>${oddsMini(p) ? `<div class="sub num">${oddsMini(p)}</div>` : ''}` : '<span class="muted">–</span>');
     const rows = ov.upcoming.map((u, i) => {
       const p = u.pred;
       if (!p) return `<tr><td class="num">${trDate(u.date)}</td><td>${esc(u.home)} – ${esc(u.away)}</td><td colspan="9" class="muted">Modelde yeterli veri yok</td></tr>`;
@@ -136,6 +138,7 @@ function renderUpcoming() {
         ${bar1x2(p.p, [u.home, u.away])}
         <div class="row3"><span>Skor <b>${p.predicted.score}</b></span>${p.surprise ? `<span>Sürpriz <b class="surprise">${p.surprise.score}</b></span>` : ''}<span>Gol <b>${fx(p.lambda.home, 1)}–${fx(p.lambda.away, 1)}</b></span><span>2.5Ü <b>${pct(p.over25)}</b></span><span>KG <b>${pct(p.btts)}</b></span></div>
         <div class="row3"><span>İY 0.5Ü <b>${pct(p.ht05)}</b></span>${p.odds?.ms ? `<span>İddaa <b>${oddsTxt(p.odds.ms)}</b></span>` : ''}</div>
+        ${oddsMini(p) ? `<div class="row3"><span>${oddsMini(p)}</span></div>` : ''}
       </div>`;
     });
     html += `<div class="card"><h2>Yaklaşan maç tahminleri</h2>
@@ -174,26 +177,20 @@ function oddsMarkets(p) {
 }
 const VALUE_EDGE = 1.05; // model olasılığı × oran ≥ 1.05 → model bu seçimi değerli buluyor
 
-function renderOdds() {
-  const ov = state.ov, el = $('#tab-odds');
-  const list = ov.upcoming.filter((u) => u.pred?.odds?.ms);
-  if (!list.length) { el.innerHTML = `<div class="card empty">${esc(ov.name)} için Nesine bülteninde şu an oranı açıklanmış maç yok. Oranlar genellikle maçtan birkaç gün önce açılır.</div>`; return; }
-  const last = list.map((u) => u.pred.odds.at).filter(Boolean).sort().at(-1);
-  const blocks = list.map((u) => {
-    const p = u.pred;
-    const cells = oddsMarkets(p).filter(([k]) => p.odds[k]).map(([k, t, labels, probs]) => `<div class="odds-mk"><div class="t">${t}</div><div class="o">${labels.map((l, i) => {
-      const o = p.odds[k][i], val = probs[i] * o >= VALUE_EDGE;
-      return `<div class="${val ? 'val' : ''}" data-tip="<b>${esc(t)} ${esc(l)}</b><br>İddaa ${fx(o)} → paylı olasılık %${(100 / o).toFixed(0)}<br>Model %${(100 * probs[i]).toFixed(0)} → adil oran ${fx(1 / probs[i])}${val ? '<br><b>Model değerli buluyor</b>' : ''}"><div class="k">${l}</div><div class="v">${fx(o)}</div><div class="f">${fx(1 / probs[i])}</div></div>`;
-    }).join('')}</div></div>`).join('');
-    return `<div class="odds-match">
-      <div class="when sub">${trDate(u.date)}${u.week ? ` · ${u.week}. hafta` : ''}${p.odds.at ? ` · oran ${new Date(p.odds.at).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })}` : ''}</div>
-      <div class="teams"><b>${esc(u.home)}</b> – <b>${esc(u.away)}</b> <span class="sub">· tahmini skor ${p.predicted.score}</span></div>
-      <div class="odds-grid">${cells}</div></div>`;
-  }).join('');
-  el.innerHTML = `<div class="card"><h2>Güncel iddaa oranları</h2>
-    <p class="sub">${list.length} maç · son güncelleme ${last ? new Date(last).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' }) : '–'}. Her seçenekte üstte iddaa oranı, altta modelin adil oranı (1 ÷ model olasılığı) yazar. Yeşil çerçeve: model olasılığı × oran ≥ ${VALUE_EDGE.toFixed(2)}, yani model o seçeneği bahis sitesinden daha olası buluyor.</p>
-    ${blocks}
-    <p class="sub">Oranlar Nesine'nin açık bülteninden site her güncellendiğinde (yaklaşık 2 saatte bir) alınır; anlık oranlar farklı olabilir. Bahis tavsiyesi değildir.</p></div>`;
+/** Bir maçın tüm iddaa oranları: üstte iddaa oranı, altta modelin adil oranı; değerli olanlar yeşil. */
+function oddsGrid(p) {
+  return `<div class="odds-grid">${oddsMarkets(p).filter(([k]) => p.odds?.[k]).map(([k, t, labels, probs]) => `<div class="odds-mk"><div class="t">${t}</div><div class="o">${labels.map((l, i) => {
+    const o = p.odds[k][i], val = probs[i] * o >= VALUE_EDGE;
+    return `<div class="${val ? 'val' : ''}" data-tip="<b>${esc(t)} ${esc(l)}</b><br>İddaa ${fx(o)} → paylı olasılık %${(100 / o).toFixed(0)}<br>Model %${(100 * probs[i]).toFixed(0)} → adil oran ${fx(1 / probs[i])}${val ? '<br><b>Model değerli buluyor</b>' : ''}"><div class="k">${l}</div><div class="v">${fx(o)}</div><div class="f">${fx(1 / probs[i])}</div></div>`;
+  }).join('')}</div></div>`).join('')}</div>`;
+}
+const oddsTime = (p) => (p.odds?.at ? new Date(p.odds.at).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' }) : null);
+
+function oddsCard(r) {
+  if (!r.odds?.ms) return `<div class="card"><h2>İddaa oranları</h2><p class="muted">Bu maç için Nesine bülteninde henüz oran yok (oranlar genellikle maçtan birkaç gün önce açılır).</p></div>`;
+  return `<div class="card"><h2>İddaa oranları</h2>
+    ${oddsGrid(r)}
+    <p class="sub">Üstte iddaa oranı, altta modelin adil oranı (1 ÷ model olasılığı). Yeşil çerçeve: model olasılığı × oran ≥ ${VALUE_EDGE.toFixed(2)}, yani model bu seçeneği bahis sitesinden daha olası buluyor. Kaynak: Nesine bülteni${oddsTime(r) ? `, ${oddsTime(r)} itibarıyla` : ''} (site yaklaşık 2 saatte bir güncellenir).</p></div>`;
 }
 
 // ---------- Sekme: Kupon ----------
@@ -296,7 +293,7 @@ function renderCoupon(c, opts) {
       <button class="btn ghost" data-act="best">En olası ile tamamla</button>
       ${nLock ? '<button class="btn ghost" data-act="clear">Sabitleri kaldır</button>' : ''}
     </div>
-    <p class="sub">"Tut" ile sabitlediğiniz seçimler kuponda kalır; "Tekrar üret" kalan yerleri önceki kupondakilerden farklı maçlarla, olasılığa göre ağırlıklı rastgele doldurur. Olasılıklar modelden gelir${opts.useMarket ? '; iddaa oranı olan maçlarda model ile Nesine oranlarından çıkan (bahis payı arındırılmış) olasılığın eşit ağırlıklı ortalaması kullanılır' : ''}. Toplam olasılık maçların birbirinden bağımsız olduğu varsayımıyla çarpılarak bulunur. "Adil oran" = 1 ÷ olasılık; bahis sitesinin oranı bundan yüksekse model o seçimi değerli bulur. Bu bir örnektir, kazanç garantisi yoktur.</p>
+    <p class="sub">${opts.markets.includes('surpriz') && opts.markets.length > 1 && !opts.target ? 'Sürpriz skor seçili olduğu için kupona olasılığı en yüksek bir sürpriz skor eklendi (yalnız sürpriz skor seçerseniz tüm maçlar sürpriz skor olur). ' : ''}"Tut" ile sabitlediğiniz seçimler kuponda kalır; "Tekrar üret" kalan yerleri önceki kupondakilerden farklı maçlarla, olasılığa göre ağırlıklı rastgele doldurur. Olasılıklar modelden gelir${opts.useMarket ? '; iddaa oranı olan maçlarda model ile Nesine oranlarından çıkan (bahis payı arındırılmış) olasılığın eşit ağırlıklı ortalaması kullanılır' : ''}. Toplam olasılık maçların birbirinden bağımsız olduğu varsayımıyla çarpılarak bulunur. "Adil oran" = 1 ÷ olasılık; bahis sitesinin oranı bundan yüksekse model o seçimi değerli bulur. Bu bir örnektir, kazanç garantisi yoktur.</p>
   </div>`;
   out.querySelectorAll('button.lock').forEach((b) => b.addEventListener('click', () => {
     const k = b.dataset.key;
@@ -464,6 +461,7 @@ async function runPredict() {
         </div>
       </div>
       ${timingCard(r)}
+      ${oddsCard(r)}
       ${marketCard(r)}
       <div class="card"><h2>Aralarındaki son maçlar</h2>${r.h2h.length ? table(['Tarih', 'Maç', { t: 'Skor', r: 1 }], r.h2h.map((m) => `<tr><td class="num">${new Date(m.date).toLocaleDateString('tr-TR')}</td><td>${esc(m.home)} – ${esc(m.away)}</td><td class="r score">${m.hg}–${m.ag}</td></tr>`)) : '<p class="muted">Veri setinde karşılaşma yok.</p>'}</div>`;
   } catch (e) {
@@ -652,6 +650,7 @@ async function goResult(it) {
 
 // ---------- Sekmeler & yükleme ----------
 function selectTab(name, { load = true } = {}) {
+  if (!document.getElementById(`tab-${name}`)) name = 'upcoming'; // kaldırılmış/bilinmeyen sekme (eski bağlantılar)
   state.tab = name;
   document.querySelectorAll('.tabs button').forEach((b) => {
     b.setAttribute('aria-selected', b.dataset.tab === name);
@@ -667,7 +666,7 @@ function selectTab(name, { load = true } = {}) {
 async function loadLeague() {
   banner(null);
   $('#meta').innerHTML = '<span class="spinner"></span>Model kuruluyor…';
-  for (const s of ['#match-result', '#team-result', '#bt-result', '#tab-upcoming', '#tab-odds', '#tab-table', '#tab-refs']) $(s).innerHTML = '';
+  for (const s of ['#match-result', '#team-result', '#bt-result', '#tab-upcoming', '#tab-table', '#tab-refs']) $(s).innerHTML = '';
   $('#tab-upcoming').innerHTML = spinner('Veri indiriliyor ve model kuruluyor…');
   try {
     state.ov = await E.overview(state.league);
@@ -681,7 +680,7 @@ async function loadLeague() {
   state.abs = { home: [], away: [] };
   setupMatchForm();
   fillSelect($('#t-team'), ov.teams, ov.teams[0]);
-  renderUpcoming(); renderOdds(); renderTable(); renderRefs();
+  renderUpcoming(); renderTable(); renderRefs();
   selectTab(state.tab);
 }
 

@@ -11,7 +11,10 @@ import { normalize, played } from './util.js';
 
 // levelK: bu sezonun gol seviyesine uyum (40 maçlık ön bilgi). Geriye dönük testte İtalya ve
 // Almanya'da (bu sezon gol ortalaması belirgin artan ligler) skor log-loss'u iyileştirdi.
-export const DEFAULTS = { xgWeight: 0.3, xi: 0.0019, levelK: 40 };
+// totalK: toplam gol beklentisinin lig ortalamasına daraltılması (1 = yok). 9 lig, 2 sezon geriye
+// dönük testte model düşük gollü maçları fazla kesin söylüyordu ("%30 Üst" denen maçların %51'i Üst
+// bitti). k=0.5 iki sezonda da 2.5 Alt/Üst, KG ve skor log-loss'unu iyileştirdi; 1X2 değişmedi.
+export const DEFAULTS = { xgWeight: 0.3, xi: 0.0019, levelK: 40, totalK: 0.5 };
 
 /**
  * Tahmini skor. Tek tek skorlar içinde en olası olanı (mod) Poisson'da neredeyse her zaman
@@ -87,7 +90,7 @@ function calibrateLevel(model, seasonMatches, K) {
 }
 
 /** `asOf` anına kadar bilinen veriyle model + yardımcı istatistikleri kurar. */
-export function buildContext(matches, { asOf = new Date(), xgWeight = DEFAULTS.xgWeight, xi = DEFAULTS.xi, levelK = DEFAULTS.levelK, league } = {}) {
+export function buildContext(matches, { asOf = new Date(), xgWeight = DEFAULTS.xgWeight, xi = DEFAULTS.xi, levelK = DEFAULTS.levelK, totalK = DEFAULTS.totalK, league } = {}) {
   const t = new Date(asOf).getTime();
   const hist = played(matches).filter((m) => new Date(m.date).getTime() < t);
   league ??= matches.find((m) => m.league)?.league;
@@ -97,6 +100,10 @@ export function buildContext(matches, { asOf = new Date(), xgWeight = DEFAULTS.x
   const season = Math.max(...hist.map((m) => m.season ?? 0));
   const seasonMatches = hist.filter((m) => m.season === season);
   if (levelK > 0) calibrateLevel(model, seasonMatches, levelK);
+  // Ligin ortalama gol beklentisi (bu sezon; sezon başında son 150 maç)
+  const ref = seasonMatches.length >= 20 ? seasonMatches : hist.slice(-150);
+  const rs = ref.filter((m) => model.has(m.home) && model.has(m.away)).map((m) => model.rates(m.home, m.away));
+  const meanTotal = rs.length ? rs.reduce((s, r) => s + r.home + r.away, 0) / rs.length : null;
   const avg = leagueAverages(seasonMatches);
   const refs = refereeProfiles(hist.filter((m) => m.referee), avg);
   const players = playerTable(hist, league);
@@ -105,7 +112,7 @@ export function buildContext(matches, { asOf = new Date(), xgWeight = DEFAULTS.x
   const timingLeague = leagueTiming(recent);
   const timingCache = new Map();
   const timing = (team) => timingCache.get(team) ?? timingCache.set(team, teamTiming(recent, team, timingLeague)).get(team);
-  return { model, coef, avg, refs, players, hist, season, seasonMatches, asOf, league, timingLeague, timing };
+  return { model, coef, avg, refs, players, hist, season, seasonMatches, asOf, league, timingLeague, timing, meanTotal, totalK };
 }
 
 /**
@@ -171,6 +178,11 @@ export function predictMatch(ctx, home, away, { referee, absentHome = [], absent
     notes.push(`${team} eksikleri: ${desc} → hücum ×${f.toFixed(3)}${d > 1 ? `, rakibin golü ×${d.toFixed(2)}` : ''}`);
   }
 
+  // Toplam gol beklentisini lig ortalamasına doğru daralt (ev/dep oranı korunur → 1X2 neredeyse aynı).
+  if (ctx.meanTotal && ctx.totalK != null && ctx.totalK < 1) {
+    const L = lh + la, Lp = ctx.meanTotal + ctx.totalK * (L - ctx.meanTotal), f = Math.max(0.2, Lp) / L;
+    lh *= f; la *= f;
+  }
   const res = scoreMatrix(lh, la, ctx.model.rho);
   const timing = timingMarkets(lh, la, ctx.timing(home), ctx.timing(away), ctx.timingLeague);
 

@@ -88,6 +88,11 @@ Kullanılmayan kaynaklar:
 
 7. **Lig gol seviyesi**: Bu sezonun gerçek gol ortalaması modelin beklediğinden farklıysa (ör. Serie A 2.43 → 3.09),
    oran 40 maçlık ön bilgiyle küçültülerek genel gol seviyesine eklenir.
+9. **Toplam gol daraltması**: Maçın toplam gol beklentisi lig ortalamasına doğru yarı yarıya çekilir
+   (ev/deplasman oranı korunur). 9 lig ve 2 sezonluk geriye dönük testte model düşük gollü maçları fazla kesin
+   söylüyordu ("%30 Üst" denen maçların %51'i Üst bitti); daraltma 2.5 Alt/Üst, KG ve skor log-loss'unu iki
+   sezonda da iyileştirdi, 1X2'yi değiştirmedi. Beraberliği ana tahmin yapan kurallar da test edildi; hiçbiri
+   1X2 isabetini artırmadı (beraberlik olasılıkları zaten kalibre: tahmin %24.9, gerçek %25.5).
 8. **Tahmini skor**: Tek tek en olası skor Poisson'da neredeyse hep 1-1 / 1-0'dır (gollü maç olasılığı çok sayıda
    skora bölünür). Ana tahmin bu yüzden en olası sonuç (1/X/2) ve beklenen gole en yakın toplamla uyumlu en olası
    skordur. **Sürpriz skor** ise bundan daha gollü, olasılığı ≥%2 olan en olası skordur.

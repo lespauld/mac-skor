@@ -143,3 +143,12 @@ src/models/dixonColes.js  model + skor matrisi
 src/predict.js            düzeltmelerle tahmin
 src/backtest.js           geriye dönük test
 ```
+
+## Dönem raporu (Rapor sekmesi)
+
+Seçilen dönemde (son hafta sonu Cuma–Pazartesi, son Avrupa kupası haftası Salı–Perşembe, son 7/30 gün veya
+istenen tarih aralığı) oynanan maçlar, her maç günü yalnızca o güne kadarki maçlarla yeniden kurulan modelle
+tarayıcıda tahmin edilir ve gerçekleşen skorlarla karşılaştırılır: 1/X/2, tahmini ve sürpriz skor, 2.5 Alt/Üst,
+KG, gol beklentisi ve oranı arşivlenmiş maçlarda iddaa piyasasıyla kıyas. Rapor Word (.doc) olarak indirilebilir
+veya yazdırılabilir. UEFA Şampiyonlar Ligi, Avrupa Ligi ve Konferans Ligi de ayrı "lig" olarak modellenir
+(yalnızca o turnuvanın maçlarıyla; takımların lig formu bu modele girmez).

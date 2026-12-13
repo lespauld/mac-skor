@@ -193,6 +193,132 @@ function oddsCard(r) {
     <p class="sub">Üstte iddaa oranı, altta modelin adil oranı (1 ÷ model olasılığı). Yeşil çerçeve: model olasılığı × oran ≥ ${VALUE_EDGE.toFixed(2)}, yani model bu seçeneği bahis sitesinden daha olası buluyor. Kaynak: Nesine bülteni${oddsTime(r) ? `, ${oddsTime(r)} itibarıyla` : ''} (site yaklaşık 2 saatte bir güncellenir).</p></div>`;
 }
 
+// ---------- Sekme: Rapor ----------
+const UEFA = ['uefa.champions', 'uefa.europa', 'uefa.europa.conf'];
+const addDays = (day, n) => { const d = new Date(day + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const dow = (day) => new Date(day + 'T12:00:00Z').getUTCDay(); // 0 Pazar … 5 Cuma
+/** Hazır dönemler (Türkiye saatine göre). Hafta sonu: Cuma–Pazartesi; Avrupa haftası: Salı–Perşembe. */
+function presetRange(p) {
+  const today = E.trDay(Date.now());
+  if (p === 'we0' || p === 'we1') {
+    const fri = addDays(today, -((dow(today) - 5 + 7) % 7) - (p === 'we1' ? 7 : 0));
+    return [fri, addDays(fri, 3)];
+  }
+  if (p === 'eu0') { const tue = addDays(today, -((dow(today) - 2 + 7) % 7)); return [tue, addDays(tue, 2)]; }
+  if (p === 'd7') return [addDays(today, -6), today];
+  if (p === 'd30') return [addDays(today, -29), today];
+  return null;
+}
+function setupReport() {
+  $('#r-leagues').innerHTML = state.leagues.map((l) => '<label><input type="checkbox" value="' + l.code + '">' + esc(l.name) + '</label>').join('');
+  const apply = () => {
+    const p = document.querySelector('input[name=r-preset]:checked').value, r = presetRange(p);
+    if (r) { $('#r-from').value = r[0]; $('#r-to').value = r[1]; }
+    if (p !== 'custom') {
+      const eu = p === 'eu0', wk = p === 'we0' || p === 'we1';
+      document.querySelectorAll('#r-leagues input').forEach((i) => (i.checked = eu ? UEFA.includes(i.value) : wk ? !UEFA.includes(i.value) : true));
+    }
+  };
+  document.querySelectorAll('input[name=r-preset]').forEach((i) => i.addEventListener('change', apply));
+  for (const id of ['#r-from', '#r-to']) $(id).addEventListener('input', () => { document.querySelector('input[name=r-preset][value=custom]').checked = true; });
+  $('#r-make').addEventListener('click', makeReport);
+  apply();
+}
+
+let lastReport = null;
+async function makeReport() {
+  const out = $('#report-result');
+  const leagues = [...document.querySelectorAll('#r-leagues input:checked')].map((i) => i.value);
+  let from = $('#r-from').value, to = $('#r-to').value;
+  if (!from || !to) { out.innerHTML = '<div class="card empty">Başlangıç ve bitiş tarihini seçin.</div>'; return; }
+  if (from > to) [from, to] = [to, from];
+  if (!leagues.length) { out.innerHTML = '<div class="card empty">En az bir lig seçin.</div>'; return; }
+  out.innerHTML = spinner('Hazırlanıyor…');
+  const t0 = performance.now();
+  try {
+    const rep = await E.report({ leagues, from, to, onProgress: (m) => { const sp = out.querySelector('.empty'); if (sp) sp.innerHTML = '<span class="spinner"></span>' + esc(m); } });
+    rep.title = presetTitle(from, to);
+    lastReport = rep;
+    renderReport(rep, ((performance.now() - t0) / 1000).toFixed(1));
+  } catch (e) { out.innerHTML = '<div class="card empty">Hata: ' + esc(e.message) + '</div>'; }
+}
+const dayTxt = (d, y = false) => new Date(d + 'T12:00:00Z').toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', ...(y ? { year: 'numeric' } : {}) });
+const presetTitle = (from, to) => (from === to ? dayTxt(from, true) : dayTxt(from) + ' – ' + dayTxt(to, true));
+const frac = (a, b) => (b ? a + '/' + b + ' (' + Math.round((100 * a) / b) + '%)' : '–');
+const mark = (b) => (b ? '<b class="ok">✓</b>' : '<b class="no">✗</b>');
+
+function reportParts(rep) {
+  const S = rep.summary, res = (a, b) => (a > b ? '1' : a === b ? 'X' : '2');
+  const kpis = S.n ? [
+    ['Maç sonucu (1/X/2)', frac(S.outcome, S.n)], ['Tahmini skor tam isabet', frac(S.exact, S.n)], ['Sürpriz skor tam isabet', frac(S.sur, S.n)],
+    ['Tahmini veya sürpriz skor', frac(S.either, S.n)], ['2.5 Alt/Üst', frac(S.o25, S.n)], ['Karşılıklı gol', frac(S.btts, S.n)],
+    ['Maç başı gol (beklenen / gerçek)', fx(S.goalsPred) + ' / ' + fx(S.goals)], ['1/X/2 olasılık hatası (RPS)', fx(S.rps, 3)],
+  ] : [];
+  const leagueRows = rep.byLeague.filter((l) => l.n).map((l) => [l.name, l.n, frac(l.outcome, l.n), l.exact, l.sur, frac(l.o25, l.n), frac(l.btts, l.n), fx(l.goalsPred) + ' / ' + fx(l.goals)]);
+  const M = rep.market, mrows = [];
+  if (M.o25) mrows.push(['2.5 Alt/Üst isabet', frac(M.o25.model, M.o25.n), frac(M.o25.market, M.o25.n)], ['2.5 olasılık hatası (Brier)', fx(M.o25.bModel, 3), fx(M.o25.bMarket, 3)]);
+  if (M.btts) mrows.push(['KG isabet', frac(M.btts.model, M.btts.n), frac(M.btts.market, M.btts.n)], ['KG olasılık hatası (Brier)', fx(M.btts.bModel, 3), fx(M.btts.bMarket, 3)]);
+  const matches = rep.rows.slice().sort((a, b) => a.leagueName.localeCompare(b.leagueName, 'tr') || a.date.localeCompare(b.date)).map((x) => {
+    const sc = x.done ? x.hg + '-' + x.ag : null;
+    return { x, cells: [x.leagueName, trDate(x.date), x.home + ' – ' + x.away, sc ?? (x.status === 'NS' ? 'oynanmadı' : 'bitmedi'), x.pred, x.sur ?? '–', x.fav + ' ' + pct(x.favP), x.done ? x.fav === res(x.hg, x.ag) : null, pct(x.o25), x.done ? (x.o25 >= 0.5) === (x.hg + x.ag > 2.5) : null, pct(x.btts), x.done ? (x.btts >= 0.5) === (x.hg > 0 && x.ag > 0) : null, x.mo25 != null ? pct(x.mo25) : '–', x.mbtts != null ? pct(x.mbtts) : '–'], hitPred: sc === x.pred, hitSur: sc === x.sur };
+  });
+  return { S, kpis, leagueRows, mrows, M, matches };
+}
+const LEAGUE_HEAD = ['Lig', { t: 'Maç', r: 1 }, { t: '1/X/2', r: 1 }, { t: 'Tam skor', r: 1 }, { t: 'Sürpriz', r: 1 }, { t: '2.5 A/Ü', r: 1 }, { t: 'KG', r: 1 }, { t: 'Gol bekl. / gerçek', r: 1 }];
+const MATCH_HEAD = ['Lig', 'Tarih', 'Maç', { t: 'Sonuç', r: 1 }, { t: 'Tahmin', r: 1 }, { t: 'Sürpriz', r: 1 }, { t: '1/X/2', r: 1 }, '', { t: '2.5Ü', r: 1 }, '', { t: 'KG', r: 1 }, '', { t: 'Piy. 2.5Ü', r: 1 }, { t: 'Piy. KG', r: 1 }];
+const REPORT_NOTE = 'Tahminler sitenin şu anki model sürümüyle, her maç günü yalnızca o güne kadarki maçlar kullanılarak yeniden hesaplanır (maç öncesi bilgi). 2.5Ü ve KG: modelin "2.5 Üst" ve "KG Var" olasılığı; %50 ve üstü Üst/Var sayılır. Piyasa sütunları: Nesine oranından çıkan, bahis payı arındırılmış olasılık (yalnız oranı arşivlenmiş maçlar). Brier: olasılık hatası, düşük daha iyi; 0.25 her maça %50 demeye karşılık gelir. Az sayıda maçta sonuçların önemli bölümü şanstır.';
+
+function renderReport(rep, secs) {
+  const out = $('#report-result'), P = reportParts(rep), S = P.S;
+  if (!rep.rows.length) { out.innerHTML = '<div class="card empty">Bu dönemde seçili liglerde maç yok (' + esc(rep.title) + ').</div>'; return; }
+  const r = (cells) => '<tr>' + cells.map((c, i) => '<td class="' + (i ? 'r' : '') + '">' + esc(String(c)) + '</td>').join('') + '</tr>';
+  const mrow = ({ x, cells, hitPred, hitSur }) => '<tr>' + cells.map((c, i) => {
+    if (i === 7 || i === 9 || i === 11) return '<td class="c">' + (c == null ? '' : mark(c)) + '</td>';
+    const cls = i >= 3 ? 'r' : '', hit = (i === 4 && hitPred) || (i === 5 && hitSur);
+    return '<td class="' + cls + (i === 1 ? ' num' : '') + '">' + (hit ? '<b class="ok">' + esc(c) + '</b>' : esc(String(c))) + '</td>';
+  }).join('') + '</tr>';
+  out.innerHTML = '<div class="card report">'
+    + '<div class="coupon-head"><div><h2 style="margin:0">Model raporu · ' + esc(rep.title) + '</h2><span class="sub">' + rep.byLeague.length + ' lig · ' + rep.rows.length + ' maç, ' + S.n + ' biten · ' + secs + ' sn</span></div>'
+    + '<div class="form-row no-print"><button class="btn" id="r-word">Word olarak indir</button><button class="btn ghost" id="r-print">Yazdır / PDF</button></div></div>'
+    + (S.n ? '<div class="kpis">' + P.kpis.map(([l, v]) => kpi(v, l)).join('') + '</div>' : '<p class="muted">Bu dönemde henüz biten maç yok; aşağıda maç öncesi tahminler listelenir.</p>')
+    + (P.leagueRows.length > 1 ? '<h3>Lig lig</h3>' + table(LEAGUE_HEAD, P.leagueRows.map(r)) : '')
+    + (P.mrows.length ? '<h3>2.5 Alt/Üst ve KG: model ve iddaa piyasası</h3>' + table(['', { t: 'Model', r: 1 }, { t: 'İddaa piyasası', r: 1 }], P.mrows.map(r)) + '<p class="sub">Oranı arşivlenmiş ' + (P.M.o25?.n ?? P.M.btts?.n) + ' biten maç.</p>' : '')
+    + '<h3>Maç maç</h3>' + table(MATCH_HEAD, P.matches.map(mrow))
+    + '<p class="sub">' + REPORT_NOTE + '</p></div>';
+  $('#r-word').addEventListener('click', () => downloadWord(rep));
+  $('#r-print').addEventListener('click', () => print());
+}
+
+/** Raporu Word'ün açabildiği HTML tabanlı .doc dosyası olarak indirir. */
+function downloadWord(rep) {
+  const P = reportParts(rep), S = P.S;
+  const th = (h) => '<th style="background:#E8EEF6;border:1px solid #bbb;padding:3pt 5pt;text-align:left">' + esc(h.t ?? h) + '</th>';
+  const td = (c, al) => '<td style="border:1px solid #bbb;padding:3pt 5pt;text-align:' + (al || 'left') + '">' + c + '</td>';
+  const tbl = (head, rows) => '<table style="border-collapse:collapse;width:100%;font-size:9pt"><tr>' + head.map(th).join('') + '</tr>' + rows.join('') + '</table>';
+  const plain = (cells) => '<tr>' + cells.map((c, i) => td(esc(String(c)), i ? 'right' : 'left')).join('') + '</tr>';
+  const yes = (b) => (b == null ? '' : b ? '<span style="color:#1B7F2A;font-weight:bold">✓</span>' : '<span style="color:#C0392B;font-weight:bold">✗</span>');
+  const mrow = ({ cells, hitPred, hitSur }) => '<tr>' + cells.map((c, i) => {
+    if (i === 7 || i === 9 || i === 11) return td(yes(c), 'center');
+    const hit = (i === 4 && hitPred) || (i === 5 && hitSur);
+    return td(hit ? '<b style="color:#1B7F2A">' + esc(c) + '</b>' : esc(String(c)), i >= 3 ? 'right' : 'left');
+  }).join('') + '</tr>';
+  const h1 = (t) => '<h2 style="color:#1F3864;font-size:14pt;margin:14pt 0 6pt">' + esc(t) + '</h2>';
+  const body = '<h1 style="color:#1F3864;font-size:20pt;margin:0">Model Raporu</h1>'
+    + '<p style="color:#666">' + esc(rep.title) + ' · ' + rep.byLeague.length + ' lig · ' + rep.rows.length + ' maç, ' + S.n + ' biten · oluşturma ' + new Date().toLocaleString('tr-TR') + '</p>'
+    + (S.n ? h1('Özet') + tbl(['Ölçü', 'Sonuç'], P.kpis.map(plain)) : '<p>Bu dönemde biten maç yok.</p>')
+    + (P.leagueRows.length > 1 ? h1('Lig lig') + tbl(LEAGUE_HEAD, P.leagueRows.map(plain)) : '')
+    + (P.mrows.length ? h1('2.5 Alt/Üst ve KG: model ve iddaa piyasası') + tbl(['', 'Model', 'İddaa piyasası'], P.mrows.map(plain)) : '')
+    + h1('Maç maç') + tbl(MATCH_HEAD, P.matches.map(mrow))
+    + '<p style="color:#666;font-size:8pt;font-style:italic">' + esc(REPORT_NOTE) + ' Bahis tavsiyesi değildir.</p>';
+  const html = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>Model Raporu</title>'
+    + '<!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View></w:WordDocument></xml><![endif]-->'
+    + '<style>@page WordSection1{size:841.9pt 595.3pt;mso-page-orientation:landscape;margin:36pt}div.WordSection1{page:WordSection1}body{font-family:Arial;font-size:10pt}</style></head><body><div class="WordSection1">' + body + '</div></body></html>';
+  const blob = new Blob(['﻿', html], { type: 'application/msword' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = 'Mac_Raporu_' + rep.from + '_' + rep.to + '.doc';
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
 // ---------- Sekme: Kupon ----------
 function setupCoupon() {
   const saved = JSON.parse(store.get('kupon') || '{}');
@@ -731,6 +857,7 @@ async function init() {
   $('#bt-season').addEventListener('change', renderBacktest);
 
   setupCoupon();
+  setupReport();
   $('#c-make').addEventListener('click', () => makeCoupon(false));
   $('#c-vary').addEventListener('click', () => makeCoupon(true));
 

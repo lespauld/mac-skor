@@ -21,6 +21,9 @@ export const NESINE_LEAGUES = {
   'Hollanda Eredivisie': 'ned.1',
   'Portekiz Premier Lig': 'por.1',
   'İngiltere Championship': 'eng.2',
+  'UEFA Şampiyonlar Ligi': 'uefa.champions',
+  'UEFA Avrupa Ligi': 'uefa.europa',
+  'UEFA Avrupa Konferans Ligi': 'uefa.europa.conf',
 };
 
 function market(e, id, sov) {

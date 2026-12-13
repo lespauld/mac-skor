@@ -12,6 +12,9 @@ export const LEAGUES = {
   'ned.1': 'Hollanda Eredivisie',
   'por.1': 'Portekiz Primeira Liga',
   'eng.2': 'İngiltere Championship',
+  'uefa.champions': 'UEFA Şampiyonlar Ligi',
+  'uefa.europa': 'UEFA Avrupa Ligi',
+  'uefa.europa.conf': 'UEFA Konferans Ligi',
   // Not: ESPN'de Türkiye 1. Lig (tur.2) verisi yok; bu yüzden listede değil.
 };
 

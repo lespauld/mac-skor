@@ -36,6 +36,7 @@
     <button role="tab" data-tab="table">Puan Durumu</button>
     <button role="tab" data-tab="team">Takım</button>
     <button role="tab" data-tab="refs">Hakemler</button>
+    <button role="tab" data-tab="report">Rapor</button>
     <button role="tab" data-tab="test">Model Testi</button>
   </nav>
 
@@ -129,6 +130,36 @@
     </section>
 
     <section id="tab-refs" class="tab" hidden></section>
+
+    <section id="tab-report" class="tab" hidden>
+      <div class="card form-card">
+        <h2>Dönem raporu</h2>
+        <p class="sub">Seçilen dönemde oynanan maçlar, her maç günü yalnızca o güne kadarki verilerle kurulan modelle tahmin edilir ve gerçekleşen skorlarla karşılaştırılır.</p>
+        <div class="field">
+          <span class="lbl">Dönem</span>
+          <div class="chips pick radio" id="r-preset">
+            <label><input type="radio" name="r-preset" value="we0" checked>Son hafta sonu (Cum–Pzt)</label>
+            <label><input type="radio" name="r-preset" value="we1">Önceki hafta sonu</label>
+            <label><input type="radio" name="r-preset" value="eu0">Son Avrupa kupası haftası (Sal–Per)</label>
+            <label><input type="radio" name="r-preset" value="d7">Son 7 gün</label>
+            <label><input type="radio" name="r-preset" value="d30">Son 30 gün</label>
+            <label><input type="radio" name="r-preset" value="custom">Tarih aralığı</label>
+          </div>
+        </div>
+        <div class="form-row">
+          <label class="ctl">Başlangıç <input type="date" id="r-from"></label>
+          <label class="ctl">Bitiş <input type="date" id="r-to"></label>
+        </div>
+        <div class="field">
+          <span class="lbl">Ligler</span>
+          <div class="chips pick" id="r-leagues"></div>
+        </div>
+        <div class="form-row">
+          <button id="r-make" class="btn">Raporu oluştur</button>
+        </div>
+      </div>
+      <div id="report-result"></div>
+    </section>
 
     <section id="tab-test" class="tab" hidden>
       <div class="card form-card form-row">

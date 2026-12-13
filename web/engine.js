@@ -315,3 +315,77 @@ async function targetCoupon({ ligs, days, count, markets, vary, useMarket, locke
   const maxOdd = Math.max(1, ...cands.flatMap((c) => c.opts.map(oddOf)));
   return finish(locked, fresh, scanned, cands.length + locked.length, { target, perPick: need ? Math.exp((Math.log(target) - locked.reduce((s, p) => s + Math.log(oddOf(p)), 0)) / need) : null, maxOdd, wanted: N });
 }
+
+// ---------------- Dönem raporu ----------------
+/** Türkiye saatine göre takvim günü (YYYY-MM-DD). */
+export const trDay = (d) => new Date(d).toLocaleDateString('sv-SE', { timeZone: 'Europe/Istanbul' });
+const outcomeOf = (a, b) => (a > b ? '1' : a === b ? 'X' : '2');
+const brier = (p, y) => (p - (y ? 1 : 0)) ** 2;
+
+/**
+ * Seçilen dönemdeki maçların maç öncesi tahminleri ile gerçekleşen sonuçları.
+ * Her maç günü için model yalnızca o günden (TR saatiyle 00:00) önceki maçlarla yeniden kurulur;
+ * yani tahminler maç öncesinde bilinenlerle yapılmıştır (sitenin şu anki model sürümüyle).
+ * @param {{leagues: string[], from: string, to: string, onProgress?: (s: string) => void}} o  from/to: YYYY-MM-DD
+ */
+export async function report({ leagues: ligs, from, to, onProgress = () => {} }) {
+  const rows = [];
+  for (const lig of ligs) {
+    let data;
+    try { data = await getJSON(`data/${lig}.json`); } catch { continue; }
+    const inRange = data.matches.filter((m) => { const d = trDay(m.date); return d >= from && d <= to; }).sort((a, b) => a.date.localeCompare(b.date));
+    if (!inRange.length) continue;
+    const days = [...new Set(inRange.map((m) => trDay(m.date)))];
+    for (const day of days) {
+      onProgress(`${data.name}: ${day} için model kuruluyor…`);
+      await new Promise((r) => setTimeout(r, 0)); // arayüz güncellensin
+      let ctx;
+      try { ctx = buildContext(data.matches, { asOf: new Date(`${day}T00:00:00+03:00`), league: lig }); } catch { continue; }
+      for (const m of inRange.filter((x) => trDay(x.date) === day)) {
+        if (!ctx.model.has(m.home) || !ctx.model.has(m.away)) continue;
+        const r = predictMatch(ctx, m.home, m.away, { referee: m.referee ?? undefined, odds: m.odds });
+        const done = m.status === 'FT' && Number.isFinite(m.hg);
+        const fav = [['1', r.home], ['X', r.draw], ['2', r.away]].sort((a, b) => b[1] - a[1])[0];
+        const nv = (arr) => (arr ? (1 / arr[1]) / (1 / arr[0] + 1 / arr[1]) : null); // [Alt,Üst] → Üst
+        rows.push({
+          league: lig, leagueName: data.name, date: m.date, home: m.home, away: m.away, done, status: m.status, hg: done ? m.hg : null, ag: done ? m.ag : null,
+          pred: r.predicted.score, top: r.top[0].score, sur: r.surprise?.score ?? null, fav: fav[0], favP: fav[1],
+          p1: r.home, px: r.draw, p2: r.away, o25: r.over25, btts: r.btts, lam: r.lambdaHome + r.lambdaAway,
+          mo25: nv(m.odds?.au25), mbtts: m.odds?.kg ? (1 / m.odds.kg[0]) / (1 / m.odds.kg[0] + 1 / m.odds.kg[1]) : null,
+        });
+      }
+    }
+  }
+  return { from, to, rows, summary: reportSummary(rows), byLeague: [...new Set(rows.map((x) => x.league))].map((l) => ({ league: l, name: rows.find((x) => x.league === l).leagueName, ...reportSummary(rows.filter((x) => x.league === l)) })), market: marketCompare(rows) };
+}
+
+function reportSummary(rows) {
+  const d = rows.filter((x) => x.done), n = d.length, c = (f) => d.filter(f).length;
+  if (!n) return { n: 0, total: rows.length };
+  let rps = 0, b25 = 0, bkg = 0;
+  for (const x of d) {
+    const o = outcomeOf(x.hg, x.ag), c1 = x.p1 - (o === '1'), c2 = x.p1 + x.px - (o !== '2');
+    rps += (c1 * c1 + c2 * c2) / 2; b25 += brier(x.o25, x.hg + x.ag > 2.5); bkg += brier(x.btts, x.hg > 0 && x.ag > 0);
+  }
+  const sc = (x) => `${x.hg}-${x.ag}`;
+  return {
+    n, total: rows.length,
+    outcome: c((x) => x.fav === outcomeOf(x.hg, x.ag)), exact: c((x) => x.pred === sc(x)), sur: c((x) => x.sur === sc(x)),
+    either: c((x) => x.pred === sc(x) || x.sur === sc(x)),
+    o25: c((x) => (x.o25 >= 0.5) === (x.hg + x.ag > 2.5)), btts: c((x) => (x.btts >= 0.5) === (x.hg > 0 && x.ag > 0)),
+    draws: c((x) => x.hg === x.ag), overs: c((x) => x.hg + x.ag > 2.5), bttsYes: c((x) => x.hg > 0 && x.ag > 0),
+    goalsPred: d.reduce((s, x) => s + x.lam, 0) / n, goals: d.reduce((s, x) => s + x.hg + x.ag, 0) / n,
+    rps: rps / n, b25: b25 / n, bkg: bkg / n,
+  };
+}
+
+function marketCompare(rows) {
+  const one = (key, mkey, actual) => {
+    const g = rows.filter((x) => x.done && x[mkey] != null), n = g.length;
+    if (!n) return null;
+    let model = 0, mkt = 0, bm = 0, bk = 0;
+    for (const x of g) { const y = actual(x); model += (x[key] >= 0.5) === y; mkt += (x[mkey] >= 0.5) === y; bm += brier(x[key], y) / n; bk += brier(x[mkey], y) / n; }
+    return { n, model, market: mkt, bModel: bm, bMarket: bk };
+  };
+  return { o25: one('o25', 'mo25', (x) => x.hg + x.ag > 2.5), btts: one('btts', 'mbtts', (x) => x.hg > 0 && x.ag > 0) };
+}

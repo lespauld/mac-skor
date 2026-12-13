@@ -350,3 +350,21 @@ tr.flash td { animation: flash 2.2s ease-out; }
 
 .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--grid); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -2px; margin-right: 6px; }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* Rapor */
+.report h3 { margin: 18px 0 8px; }
+.report td.c { text-align: center; }
+.report .ok { color: var(--good-text, #006c10); }
+.report .no { color: var(--critical, #dc3c3d); }
+.report .kpis { margin: 12px 0; }
+input[type=date] { font: inherit; color: var(--text-primary); background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; min-height: 36px; }
+.chips.pick.radio label::before { content: ""; width: 0; }
+.chips.pick.radio label:has(input:checked)::before { content: ""; }
+@media print {
+  header.top, nav.tabs, .form-card, .no-print, footer.foot, #banner, #tip { display: none !important; }
+  .tab { display: none !important; }
+  #tab-report { display: block !important; }
+  .card { box-shadow: none; border: none; }
+  .scroll { overflow: visible; }
+  body { background: #fff; }
+}

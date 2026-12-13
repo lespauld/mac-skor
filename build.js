@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Statik siteyi dist/ klasörüne derler (GitHub Pages vb. için).
+// Statik siteyi dist/ klasörüne derler (Cloudflare Pages vb. için).
 //   node build.js                → mevcut verilerle derle
 //   node build.js --fetch        → önce tüm liglerin verisini indir, sonra derle
 //   node build.js --fetch --lig tur.1,eng.1

@@ -1,5 +1,5 @@
 // Tarayıcı içi hesaplama motoru: veri JSON'larını indirir, modeli tarayıcıda kurar.
-// Sunucu gerekmez; site GitHub Pages gibi statik bir barındırmada çalışır.
+// Sunucu gerekmez; site Cloudflare Pages gibi statik bir barındırmada çalışır.
 import { buildContext, predictMatch, upcomingPredictions } from './src/predict.js';
 import { standings, teamProfile } from './src/stats/team.js';
 import { YELLOW_LIMITS } from './src/stats/player.js';

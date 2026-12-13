@@ -1,4 +1,6 @@
-# Veriyi ve iddaa oranlarını her 2 saatte bir indirir, siteyi derler ve GitHub Pages'e yayınlar.
+# Veriyi ve iddaa oranlarını her 2 saatte bir indirir, siteyi derler ve Cloudflare Pages'e yayınlar.
+# Site Cloudflare Access ile korunur: yalnızca izin verilen e-posta adresleri girebilir.
+# Gerekli gizli değer: CLOUDFLARE_API_TOKEN (Cloudflare Pages: Edit yetkili API anahtarı).
 name: Veriyi güncelle ve yayınla
 
 on:
@@ -10,15 +12,17 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: pages
+  group: yayin
   cancel-in-progress: false
 
+env:
+  CLOUDFLARE_ACCOUNT_ID: 368f97b1b3f316a7488c6f7a24907a05   # gizli değil; hesabı tanımlar
+  PAGES_PROJECT: mac-skor
+
 jobs:
-  build:
+  build-deploy:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -42,16 +46,18 @@ jobs:
       - name: Veriyi indir ve siteyi derle
         run: node build.js --fetch
 
-      - uses: actions/upload-pages-artifact@v3
+      # İlk çalıştırmada Pages projesini oluşturur; proje zaten varsa bu adım hata verir ve atlanır.
+      - name: Cloudflare Pages projesini oluştur (ilk sefer)
+        continue-on-error: true
+        uses: cloudflare/wrangler-action@v3
         with:
-          path: dist
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ env.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages project create ${{ env.PAGES_PROJECT }} --production-branch=main
 
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4
+      - name: Cloudflare Pages'e yayınla
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ env.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy dist --project-name=${{ env.PAGES_PROJECT }} --branch=main --commit-dirty=true

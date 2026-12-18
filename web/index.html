@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Açık verilerle futbol maç istatistikleri, hakem ve oyuncu analizi, Dixon-Coles Poisson skor tahmini ve örnek kupon oluşturucu.">
-<meta name="theme-color" content="#257de0">
+<meta name="theme-color" content="#0c1a36">
 <title>Maç Skoru Analizi</title>
 <meta name="claude:search" content="Futbol maç skoru tahmin paneli: Süper Lig ve büyük Avrupa ligleri için Dixon-Coles Poisson modeliyle 1/X/2, alt/üst, karşılıklı gol, ilk yarı ve sürpriz skor olasılıkları. Kullanıcı lig seçer, maç analizi açar, takım, hakem ve oyuncu durumlarını inceler ve örnek kupon oluşturur. Mavi-kırmızı çubuklar, ısı haritası ve tablolar içeren istatistik panosu; iddaa oranlarıyla karşılaştırma içerir.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -14,9 +14,10 @@
 </head>
 <body>
 <div class="viz-root">
-  <header class="top">
+  <div class="appbar">
+  <header class="top wrap">
     <div class="brand">
-      <h1><img src="icon.svg" alt="" width="24" height="24">Maç Skoru Analizi</h1>
+      <h1><img src="icon.svg" alt="" width="32" height="32"><span>Maç Skoru <em>Analizi</em></span></h1>
       <span class="sub" id="meta">Yükleniyor…</span>
     </div>
     <div class="controls">
@@ -28,8 +29,10 @@
       <button id="theme" class="btn ghost icon" title="Açık/koyu tema" aria-label="Tema değiştir">◐</button>
     </div>
   </header>
+  </div>
 
-  <nav class="tabs" role="tablist">
+  <nav class="tabs-bar">
+  <div class="tabs wrap" role="tablist">
     <button role="tab" data-tab="upcoming" aria-selected="true">Tahminler</button>
     <button role="tab" data-tab="coupon">Kupon</button>
     <button role="tab" data-tab="match">Maç Analizi</button>
@@ -38,6 +41,7 @@
     <button role="tab" data-tab="refs">Hakemler</button>
     <button role="tab" data-tab="report">Rapor</button>
     <button role="tab" data-tab="test">Model Testi</button>
+  </div>
   </nav>
 
   <div id="banner" class="banner" hidden></div>

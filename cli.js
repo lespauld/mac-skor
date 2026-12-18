@@ -91,7 +91,7 @@ async function main() {
         if (referee && !ctx.refs.has(referee)) referee = [...ctx.refs.keys()].find((k) => normalize(k).includes(normalize(referee))) ?? referee;
         // Hakem verilmediyse, yaklaşan maçta atanmış hakemi kullan.
         if (!referee) referee = data.matches.find((m) => m.status !== 'FT' && m.home === home && m.away === away)?.referee;
-        console.log(printPrediction(predictMatch(ctx, home, away, { referee, absentHome: split(args['eksik-ev']), absentAway: split(args['eksik-dep']), odds: data.matches.find((m) => m.status !== 'FT' && m.home === home && m.away === away)?.odds })));
+        console.log(printPrediction(predictMatch(ctx, home, away, { referee, absentHome: split(args['eksik-ev']), absentAway: split(args['eksik-dep']), ...(({ odds, pi }) => ({ odds, pi }))(data.matches.find((m) => m.status !== 'FT' && m.home === home && m.away === away) ?? {}) })));
         break;
       }
       const days = Number(args.gun ?? 7);
@@ -104,7 +104,7 @@ async function main() {
         const first = !seen.has(m.home) && !seen.has(m.away);
         seen.add(m.home); seen.add(m.away);
         if (!ctx.model.has(m.home) || !ctx.model.has(m.away)) return { m, r: null };
-        return { m, r: predictMatch(ctx, m.home, m.away, { referee: m.referee, autoSuspensions: first, autoMissing: first, odds: m.odds }) };
+        return { m, r: predictMatch(ctx, m.home, m.away, { referee: m.referee, autoSuspensions: first, autoMissing: first, odds: m.odds, pi: m.pi }) };
       });
       console.log(`\n${data.name} — önümüzdeki ${days} gün (model: ${ctx.model.nMatches} maç, ev avantajı ×${fx(Math.exp(ctx.model.home))}, ρ=${fx(ctx.model.rho, 3)})\n`);
       console.log(['Tarih / Maç'.padEnd(48), '   1', '    X', '    2', '   λ ev-dep', ' Skor', ' 2.5Ü', '  KG', 'Hakem'.padStart(23)].join(' '));

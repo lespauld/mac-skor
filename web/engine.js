@@ -89,7 +89,7 @@ export async function predict(lig, { ev, dep, hakem, eksikEv = [], eksikDep = []
   const { data, ctx } = await getCtx(lig);
   if (!ctx.model.has(ev) || !ctx.model.has(dep)) throw new Error('Takım modelde yok.');
   const next = data.matches.filter((m) => m.status === 'NS' && m.home === ev && m.away === dep).sort((a, b) => a.date.localeCompare(b.date))[0];
-  const r = predictMatch(ctx, ev, dep, { referee: hakem || undefined, absentHome: eksikEv, absentAway: eksikDep, autoSuspensions: ceza, autoMissing: ceza, useReferee: hakemEtki, odds: next?.odds });
+  const r = predictMatch(ctx, ev, dep, { referee: hakem || undefined, absentHome: eksikEv, absentAway: eksikDep, autoSuspensions: ceza, autoMissing: ceza, useReferee: hakemEtki, odds: next?.odds, pi: next?.pi });
   const h2h = data.matches.filter((m) => m.status === 'FT' && ((m.home === ev && m.away === dep) || (m.home === dep && m.away === ev))).slice(-6).reverse().map(matchRow);
   return { ...slimPred(r, true), h2h };
 }
@@ -343,7 +343,7 @@ export async function report({ leagues: ligs, from, to, onProgress = () => {} })
       try { ctx = buildContext(data.matches, { asOf: new Date(`${day}T00:00:00+03:00`), league: lig }); } catch { continue; }
       for (const m of inRange.filter((x) => trDay(x.date) === day)) {
         if (!ctx.model.has(m.home) || !ctx.model.has(m.away)) continue;
-        const r = predictMatch(ctx, m.home, m.away, { referee: m.referee ?? undefined, odds: m.odds });
+        const r = predictMatch(ctx, m.home, m.away, { referee: m.referee ?? undefined, odds: m.odds, pi: m.pi });
         const done = m.status === 'FT' && Number.isFinite(m.hg);
         const fav = [['1', r.home], ['X', r.draw], ['2', r.away]].sort((a, b) => b[1] - a[1])[0];
         const nv = (arr) => (arr ? (1 / arr[1]) / (1 / arr[0] + 1 / arr[1]) : null); // [Alt,Üst] → Üst

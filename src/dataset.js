@@ -9,6 +9,7 @@ import { fetchLeague, fetchLineups, LEAGUES } from './sources/espn.js';
 import { fetchSuperLigSeason } from './sources/tff.js';
 import { fetchOdds } from './sources/nesine.js';
 import { teamSimilarity, daysBetween } from './util.js';
+import { preMatchFeatures, attachFeatures } from './stats/ratings.js';
 
 const DATA_DIR = path.resolve(import.meta.dirname, '..', 'data');
 const file = (league, name = 'matches.json') => path.join(DATA_DIR, league, name);
@@ -127,9 +128,23 @@ export async function buildDataset(league, { seasons = 3, log = console.log, lin
   return matches;
 }
 
+// Pi-rating tüm liglerin ve kupaların maçlarıyla birlikte hesaplanır (bir kez, dosyalar değişmedikçe).
+let featCache = null;
+function allFeatures() {
+  const files = fs.existsSync(DATA_DIR) ? fs.readdirSync(DATA_DIR).map((d) => file(d)).filter((f) => fs.existsSync(f)) : [];
+  const stamp = files.map((f) => f + fs.statSync(f).mtimeMs).join('|');
+  if (featCache?.stamp === stamp) return featCache.feats;
+  const all = files.flatMap((f) => JSON.parse(fs.readFileSync(f, 'utf8')).matches ?? []);
+  featCache = { stamp, feats: preMatchFeatures(all) };
+  return featCache.feats;
+}
+
+/** Veri setini yükler; maçlara maç öncesi pi-rating (`m.pi`) ve dinlenme günü (`m.rest`) eklenir. */
 export function loadDataset(league) {
   if (!fs.existsSync(file(league))) throw new Error(`Veri yok. Önce çalıştırın: node cli.js veri-cek --lig ${league}`);
-  return JSON.parse(fs.readFileSync(file(league), 'utf8'));
+  const data = JSON.parse(fs.readFileSync(file(league), 'utf8'));
+  attachFeatures(data.matches, allFeatures());
+  return data;
 }
 
 export { played } from './util.js';

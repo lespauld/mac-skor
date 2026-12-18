@@ -16,6 +16,16 @@ import { normalize, played } from './util.js';
 // bitti). k=0.5 iki sezonda da 2.5 Alt/Üst, KG ve skor log-loss'unu iyileştirdi; 1X2 değişmedi.
 export const DEFAULTS = { xgWeight: 0.3, xi: 0.0019, levelK: 40, totalK: 0.5 };
 
+// Pi-rating harmanlaması (stats/ratings.js): beklenen gol farkı, Dixon-Coles'unkinden pi-rating'inkine
+// doğru bu oranda kaydırılır; toplam gol değişmez. Pi-rating tüm ligler + Avrupa kupaları birlikte
+// hesaplandığı için farklı liglerin takımlarını aynı ölçekte karşılaştırır. Geriye dönük test
+// (12 lig, ayar 2025'te, doğrulama 2026'da): Avrupa kupalarında 1X2 RPS 0.2199 → 0.2120, log-loss
+// 1.007 → 0.978; iç liglerde kazanç çok küçük (RPS 0.2081 → 0.2076). İki takımın da en az
+// PI_MIN_N maçı yoksa uygulanmaz.
+export const PI_WEIGHT = { league: 0.1, cup: 0.3 };
+export const PI_MIN_N = 10;
+const isCup = (league) => typeof league === 'string' && league.startsWith('uefa.');
+
 /**
  * Tahmini skor. Tek tek skorlar içinde en olası olanı (mod) Poisson'da neredeyse her zaman
  * 1-0 / 1-1 / 0-0 gibi düşük skordur: 3 gol beklenen maçta bile tek başına en olası skor 1-1'dir,
@@ -128,7 +138,7 @@ export function upcomingPredictions(matches, ctx, days = 7, now = Date.now()) {
     const first = !seen.has(m.home) && !seen.has(m.away);
     seen.add(m.home); seen.add(m.away);
     if (!ctx.model.has(m.home) || !ctx.model.has(m.away)) return { m, r: null };
-    return { m, r: predictMatch(ctx, m.home, m.away, { referee: m.referee, autoSuspensions: first, autoMissing: first, odds: m.odds }) };
+    return { m, r: predictMatch(ctx, m.home, m.away, { referee: m.referee, autoSuspensions: first, autoMissing: first, odds: m.odds, pi: m.pi }) };
   });
 }
 
@@ -152,8 +162,10 @@ function matchAbsences(ctx, team, names = []) {
  * @param {boolean} [o.autoSuspensions=true] olası cezalıları düş
  * @param {boolean} [o.autoMissing=true]     son maçta kadroda olmayan düzenli oyuncuları düş
  * @param {object}  [o.odds]            iddaa oranları (Nesine) — varsa birleşik olasılık hesaplanır
+ * @param {{gd:number, n:number[]}} [o.pi] maç öncesi pi-rating beklenen gol farkı ve takımların maç sayısı
+ * @param {boolean} [o.usePi=true]
  */
-export function predictMatch(ctx, home, away, { referee, absentHome = [], absentAway = [], useReferee = true, autoSuspensions = true, autoMissing = true, odds } = {}) {
+export function predictMatch(ctx, home, away, { referee, absentHome = [], absentAway = [], useReferee = true, autoSuspensions = true, autoMissing = true, odds, pi, usePi = true } = {}) {
   const base = ctx.model.rates(home, away);
   let lh = base.home, la = base.away;
   const notes = [];
@@ -182,6 +194,15 @@ export function predictMatch(ctx, home, away, { referee, absentHome = [], absent
   if (ctx.meanTotal && ctx.totalK != null && ctx.totalK < 1) {
     const L = lh + la, Lp = ctx.meanTotal + ctx.totalK * (L - ctx.meanTotal), f = Math.max(0.2, Lp) / L;
     lh *= f; la *= f;
+  }
+  // Pi-rating: beklenen gol farkını kaydır, toplamı koru.
+  let piInfo = null;
+  if (usePi && pi && Number.isFinite(pi.gd) && Math.min(...(pi.n ?? [0])) >= PI_MIN_N) {
+    const w = isCup(ctx.league) ? PI_WEIGHT.cup : PI_WEIGHT.league;
+    const L = lh + la, gd = lh - la, g = gd + w * (pi.gd - gd);
+    lh = Math.max(0.1, (L + g) / 2); la = Math.max(0.1, (L - g) / 2);
+    piInfo = { gd: pi.gd, modelGd: gd, weight: w };
+    if (Math.abs(g - gd) >= 0.05) notes.push(`Pi-rating: beklenen gol farkı ${pi.gd >= 0 ? '+' : ''}${pi.gd.toFixed(2)} (model ${gd >= 0 ? '+' : ''}${gd.toFixed(2)}) → ${g >= 0 ? '+' : ''}${g.toFixed(2)}`);
   }
   const res = scoreMatrix(lh, la, ctx.model.rho);
   const timing = timingMarkets(lh, la, ctx.timing(home), ctx.timing(away), ctx.timingLeague);
@@ -218,6 +239,6 @@ export function predictMatch(ctx, home, away, { referee, absentHome = [], absent
     predicted: typicalScore(res),
     surprise: surpriseScore(res),
     timing, timingTeams: { home: ctx.timing(home), away: ctx.timing(away) },
-    odds: odds ?? null, market, combined,
+    odds: odds ?? null, market, combined, pi: piInfo,
   };
 }

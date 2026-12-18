@@ -96,6 +96,18 @@ Kullanılmayan kaynaklar:
 8. **Tahmini skor**: Tek tek en olası skor Poisson'da neredeyse hep 1-1 / 1-0'dır (gollü maç olasılığı çok sayıda
    skora bölünür). Ana tahmin bu yüzden en olası sonuç (1/X/2) ve beklenen gole en yakın toplamla uyumlu en olası
    skordur. **Sürpriz skor** ise bundan daha gollü, olasılığı ≥%2 olan en olası skordur.
+10. **Pi-rating** (Constantinou & Fenton 2013, `src/stats/ratings.js`): 12 lig ve kupanın tüm maçları tarih
+   sırasıyla işlenir; Avrupa kupası maçları farklı liglerin takımlarını aynı ölçeğe bağlar. Maç öncesi pi beklenen
+   gol farkına doğru, Dixon-Coles'un gol farkı Avrupa kupalarında %30, iç liglerde %10 kaydırılır (toplam gol
+   değişmez). Ayar 2025'te, doğrulama 2026'da: Avrupa kupaları RPS 0.2199 → 0.2120, log-loss 1.007 → 0.978,
+   1X2 isabeti %54.5 → %56.0; iç ligler RPS 0.2081 → 0.2076 (çok küçük).
+
+   Denenip **eklenmeyenler** (iki sezonda da anlamlı kazanç yok):
+   - *Dinlenme günü*: az dinlenmiş takımlar beklenenden *fazla* gol attı (yorgunluk etkisi bulunmadı); bunların
+     %72'si Avrupa kupası oynayan güçlü takımlar, yani etki dinlenmeden değil takım gücünden. Düzeltme 1X2'yi
+     değiştirmedi. Not: verimizde yerel kupa maçları yok.
+   - *Shin yöntemi ve piyasa ağırlığı*: oranı arşivlenmiş yalnızca 59 oynanmış maç var; bu kadar veriyle ağırlık
+     ayarlanamaz (Shin burada orantılı yöntemden iyi çıkmadı). Ağırlık 0.5'te kaldı; arşiv büyüdükçe yeniden test edilmeli.
 
 Çıktılar: beklenen goller, 1/X/2 olasılıkları ve adil oranlar, en olası skorlar,
 1.5/2.5/3.5 üst, karşılıklı gol (KG), ilk yarı ve İY/MS, dakika aralıkları, beklenen kart, iddaa karşılaştırması.
